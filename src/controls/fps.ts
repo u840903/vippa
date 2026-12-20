@@ -56,6 +56,11 @@ export interface FpsMonitor {
    * `draw`. Several calls for one phase in a frame add up.
    */
   gpu(phase: GpuPhase, draw: () => void): void;
+  /**
+   * Adds GPU time measured elsewhere, in ms, such as by an engine's own timestamp queries (wgpu,
+   * Dawn, Emscripten), to this frame's `compute` or `render` time. Reports of a phase add up.
+   */
+  report(phase: GpuPhase, ms: number): void;
   dispose(): void;
 }
 
@@ -128,7 +133,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(
  * shows the work per frame (the slower of CPU and GPU, which run side by side) and bars show the
  * CPU and GPU time per frame (GPU split into compute and render) as a share of the budget; until
  * then it shows the slowest gap between frames. GPU time comes from WebGPU timestamp queries
- * (`device` and `timestampWrites()`) or a WebGL2 timer (`gl` and `gpu()`).
+ * (`device` and `timestampWrites()`), a WebGL2 timer (`gl` and `gpu()`) or the app's own
+ * measurements (`report()`), as from a wasm engine.
  */
 export function fps(
   parent: Container,
@@ -138,6 +144,7 @@ export function fps(
     icon?: Element;
     device?: GPUDevice;
     gl?: WebGL2RenderingContext;
+    memory?: WebAssembly.Memory;
   } = {},
 ): FpsMonitor {
   const section = folder(parent, options.label ?? 'Performance', {
@@ -176,8 +183,10 @@ export function fps(
   const cpuBar = bar('CPU', 1);
   const gpuBar = bar('GPU', 2);
   // The JavaScript heap, where the browser tells (Chromium's performance.memory): used, against
-  // what's reserved, so a garbage collection empties it a little. Neither WebGPU nor WebGL tells GPU memory.
-  const memBar = bar('MEM', 1);
+  // what's reserved, so a garbage collection empties it a little. With the `memory` option, the
+  // wasm memory too (the lighter part), which the heap doesn't count. Neither WebGPU nor WebGL
+  // tells GPU memory.
+  const memBar = bar('MEM', 2);
   // The key to the GPU bar's two shades, shown once the app times compute work.
   const legend = el('small');
   legend.append(el('i', 'rg-c'), 'compute', el('i'), 'render');
@@ -440,17 +449,25 @@ export function fps(
         hide(legend, !compute || !gpuTimed());
         if (cpu.frames) time(cpuBar, [average(cpu)]);
         const mem = (performance as { memory?: HeapMemory }).memory;
-        if (mem) {
+        // A wasm memory only grows, so all of it counts as used.
+        const wasm = options.memory?.buffer.byteLength ?? 0;
+        if (mem || wasm) {
           const mb = (v: number): number => Math.round(v / 1048576);
-          const used = mem.usedJSHeapSize;
+          const used = mem?.usedJSHeapSize ?? 0;
           hide(memBar.line, false);
           show(
             memBar,
-            [used],
-            mem.totalJSHeapSize,
-            `${mb(used)} MB`,
+            [wasm, used],
+            wasm + (mem?.totalJSHeapSize ?? 0),
+            `${mb(used + wasm)} MB`,
             false,
-            `JS heap: ${mb(used)} MB used of ${mb(mem.totalJSHeapSize)} MB reserved, limit ${mb(mem.jsHeapSizeLimit)} MB`,
+            [
+              mem &&
+                `JS heap: ${mb(used)} MB used of ${mb(mem.totalJSHeapSize)} MB reserved, limit ${mb(mem.jsHeapSizeLimit)} MB`,
+              wasm && `wasm: ${mb(wasm)} MB`,
+            ]
+              .filter(Boolean)
+              .join(' · '),
           );
         }
         if (lastGpu && !gpuBar.line.hidden) {
@@ -537,6 +554,12 @@ export function fps(
       compute ||= phase === 'compute';
       reveal(gpuBar);
       return { querySet: batch.set, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 };
+    },
+    report(phase, ms) {
+      if (disposed) return;
+      compute ||= phase === 'compute';
+      reveal(gpuBar);
+      add(gpu[phase], ms, frame);
     },
     gpu(phase, run) {
       // Only one timer query can run at a time, so a nested call is timed by its outer call.
