@@ -33,7 +33,7 @@ import {
   text,
 } from '../../src/index.ts';
 import { type Journey, live, type Scene } from '../../src/live.ts';
-import { FADE_FS, FULLSCREEN, PARTICLE_FS, PARTICLE_VS, UPDATE } from './shaders.ts';
+import { DRAW_SIZE, FADE, PARTICLES, SHOW, SIDE, UPDATE, UPDATE_SIZE } from './shaders.ts';
 import { SOUNDS } from './sounds.ts';
 
 /** Field shapes, by the number the update shader expects. */
@@ -100,8 +100,7 @@ const applyPalette = (): void => {
 
 const round = (v: number): number => Math.round(v * 100) / 100;
 
-/** Particle state is a SIDE × SIDE texture, so this is the most the slider allows. */
-const SIDE = 512;
+/** The most particles the slider allows; their state buffers are this long. */
 const MAX = 250000;
 
 const state = {
@@ -227,13 +226,11 @@ button(go, state, 'reseed', { label: 'Reseed', shortcut: 'n' });
 button(go, state, 'shuffle', { label: 'Shuffle all', shortcut: 'r' });
 
 const canvas = document.querySelector('#stage') as HTMLCanvasElement;
-// preserveDrawingBuffer keeps last frame's picture, which the fade pass then dims into trails.
-const gl = canvas.getContext('webgl2', {
-  preserveDrawingBuffer: true,
-  alpha: false,
-  antialias: false,
-  premultipliedAlpha: true,
-}) as WebGL2RenderingContext;
+// The device asks for timestamp queries where the GPU has them, so the monitor can time passes.
+const adapter = await navigator.gpu?.requestAdapter();
+const device = await adapter?.requestDevice({
+  requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
+});
 // Each scene sets the paths it names; paths only other scenes name go back to their defaults.
 const SCENES: Record<string, Scene> = {
   'Neon contours': {
@@ -364,85 +361,10 @@ persist(p, { key: 'vippa-flow-field' });
 // With a named palette, the colors are that palette's, whatever was saved.
 applyPalette();
 p.refresh();
-// With the context, the monitor times the GPU work too: the particle step as compute, the
+// With the device, the monitor times the GPU passes too: the particle step as compute, the
 // drawing as render. The frame loop reports its CPU time with begin() and end().
-const monitor = fps(p, { open: false, icon: icon(Gauge), gl });
+const monitor = fps(p, { open: false, icon: icon(Gauge), device });
 actions(p);
-
-// --- GPU setup (the context is made above, for the monitor) ----------------
-if (!gl?.getExtension('EXT_color_buffer_float')) {
-  document.body.textContent = 'This demo needs WebGL2 with float render targets.';
-  throw new Error('WebGL2 float render targets unavailable');
-}
-
-function program(vs: string, fs: string): WebGLProgram {
-  const prog = gl.createProgram();
-  for (const [type, src] of [
-    [gl.VERTEX_SHADER, vs],
-    [gl.FRAGMENT_SHADER, fs],
-  ] as const) {
-    const sh = gl.createShader(type) as WebGLShader;
-    gl.shaderSource(sh, src);
-    gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS))
-      throw new Error(gl.getShaderInfoLog(sh) ?? '');
-    gl.attachShader(prog, sh);
-  }
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
-    throw new Error(gl.getProgramInfoLog(prog) ?? '');
-  return prog;
-}
-
-/** Uniform setter: looks each location up once. */
-function uniforms(prog: WebGLProgram) {
-  const cache = new Map<string, WebGLUniformLocation | null>();
-  const at = (name: string) => {
-    if (!cache.has(name)) cache.set(name, gl.getUniformLocation(prog, name));
-    return cache.get(name) ?? null;
-  };
-  return {
-    f: (name: string, ...v: number[]) => {
-      const l = at(name);
-      if (v.length === 1) gl.uniform1f(l, v[0] as number);
-      else if (v.length === 2) gl.uniform2f(l, v[0] as number, v[1] as number);
-      else gl.uniform4f(l, v[0] as number, v[1] as number, v[2] as number, v[3] as number);
-    },
-    i: (name: string, v: number) => gl.uniform1i(at(name), v),
-    v3: (name: string, v: number[]) => gl.uniform3fv(at(name), v),
-  };
-}
-
-const update = program(FULLSCREEN, UPDATE);
-const draw = program(PARTICLE_VS, PARTICLE_FS);
-const fade = program(FULLSCREEN, FADE_FS);
-const U = uniforms(update);
-const D = uniforms(draw);
-const F = uniforms(fade);
-gl.bindVertexArray(gl.createVertexArray());
-
-/** Two state textures, swapped every frame: read one, write the other. */
-function stateTexture(data: Float32Array | null): { tex: WebGLTexture; fb: WebGLFramebuffer } {
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, SIDE, SIDE, 0, gl.RGBA, gl.FLOAT, data);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  const fb = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  return { tex, fb };
-}
-const seedData = new Float32Array(SIDE * SIDE * 4);
-for (let i = 0; i < SIDE * SIDE; i++) {
-  seedData[i * 4] = Math.random();
-  seedData[i * 4 + 1] = Math.random();
-  seedData[i * 4 + 2] = Math.random() * 4;
-  seedData[i * 4 + 3] = 1;
-}
-let read = stateTexture(seedData);
-let write = stateTexture(null);
 
 // --- Field ---------------------------------------------------------------
 /** A small seeded random generator, so a seed always gives the same field. */
@@ -467,44 +389,6 @@ function spawn(): void {
   reset = 1;
 }
 
-// --- Color ---------------------------------------------------------------
-const STRIP = 256;
-const strip = document.createElement('canvas');
-strip.width = STRIP;
-strip.height = 1;
-const sg = strip.getContext('2d') as CanvasRenderingContext2D;
-const paletteTex = gl.createTexture();
-let lastPalette: unknown[] = [];
-
-const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
-const toSrgb = (c: number): number =>
-  c <= 0.0031308 ? c * 12.92 : 1.055 * Math.max(0, c) ** (1 / 2.4) - 0.055;
-
-/** Paints the palette into a strip and uploads it as a texture, when it has changed. */
-function updatePalette(): void {
-  const { palette, from, via, to } = v;
-  if (
-    palette === lastPalette[0] &&
-    from === lastPalette[1] &&
-    via === lastPalette[2] &&
-    to === lastPalette[3]
-  )
-    return;
-  lastPalette = [palette, from, via, to];
-  const list =
-    v.palette === 'Custom' ? [v.from, hex(v.via), v.to, v.from] : [...PALETTES[v.palette]];
-  const grad = sg.createLinearGradient(0, 0, STRIP, 0);
-  list.forEach((c, i) => {
-    grad.addColorStop(i / (list.length - 1), c);
-  });
-  sg.fillStyle = grad;
-  sg.fillRect(0, 0, STRIP, 1);
-  gl.bindTexture(gl.TEXTURE_2D, paletteTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, strip);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-}
-
 // --- Caption -------------------------------------------------------------
 const caption = document.querySelector('#caption') as HTMLElement;
 const [captionTitle, captionCredit] = caption.children as unknown as [HTMLElement, HTMLElement];
@@ -516,112 +400,8 @@ function showCaption(): void {
   if (caption.hidden !== hide) caption.hidden = hide;
 }
 
-// --- Frame ---------------------------------------------------------------
 /** The values drawn this frame. */
 let v: typeof state = state;
-const dpr = (): number => Math.min(devicePixelRatio, 2);
-function background(alpha: number): void {
-  const { r, g, b } = v.background;
-  gl.useProgram(fade);
-  F.f('uColor', toSrgb(r), toSrgb(g), toSrgb(b), alpha);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-}
-function resize(): void {
-  canvas.width = Math.round(innerWidth * dpr());
-  canvas.height = Math.round(innerHeight * dpr());
-  gl.disable(gl.BLEND);
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  background(1);
-}
-
-const BLENDS: Record<Blend, [number, number, number]> = {
-  glow: [gl.FUNC_ADD, gl.ONE, gl.ONE],
-  screen: [gl.FUNC_ADD, gl.ONE, gl.ONE_MINUS_SRC_COLOR],
-  paint: [gl.FUNC_ADD, gl.ONE, gl.ONE_MINUS_SRC_ALPHA],
-  subtract: [gl.FUNC_REVERSE_SUBTRACT, gl.ONE, gl.ONE],
-};
-
-let last = performance.now();
-let time = 0;
-let offset = 0;
-function frame(now: number): void {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  requestAnimationFrame(frame);
-  // What to draw: the panel's values, with a playing journey's and the sounds' on top.
-  v = l.frame(dt).of(state);
-  showCaption();
-  if (state.paused) return;
-  monitor.begin();
-  updatePalette();
-  time += dt;
-  offset = (((offset + v.cycle * dt) % 1) + 1) % 1;
-  const w = canvas.width;
-  const h = canvas.height;
-
-  // 1. Step every particle into the other state texture.
-  monitor.gpu('compute', () => {
-    gl.disable(gl.BLEND);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, write.fb);
-    gl.viewport(0, 0, SIDE, SIDE);
-    gl.useProgram(update);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, read.tex);
-    U.i('uState', 0);
-    U.f('uTime', time);
-    U.f('uDt', dt);
-    U.f('uSpeed', v.speed);
-    U.f('uDetail', v.detail);
-    U.f('uTwist', v.twist);
-    U.f('uMorph', v.morph);
-    U.f('uAspect', w / h);
-    U.i('uShape', SHAPES[v.shape]);
-    const rad = (v.heading * Math.PI) / 180;
-    // Screen y grows downward in the field, so "up" is negative y.
-    U.f('uWind', Math.cos(rad) * v.wind, -Math.sin(rad) * v.wind);
-    U.i('uReset', reset);
-    U.f('uPhase', ...phases);
-    U.v3('uVortex', vortices);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  });
-  reset = 0;
-
-  // 2. Dim the picture toward the background, then draw each particle's step on top.
-  monitor.gpu('render', () => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, w, h);
-    gl.enable(gl.BLEND);
-    gl.blendEquation(gl.FUNC_ADD);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    background(v.fade);
-
-    const [eq, src, dst] = BLENDS[v.blend];
-    gl.blendEquation(eq);
-    gl.blendFunc(src, dst);
-    gl.useProgram(draw);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, read.tex);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, write.tex);
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, paletteTex);
-    D.i('uPrev', 0);
-    D.i('uCur', 1);
-    D.i('uPalette', 2);
-    D.i('uSide', SIDE);
-    D.i('uDots', v.dots ? 1 : 0);
-    D.f('uRes', w, h);
-    D.f('uWidth', Math.max(1, v.width * dpr()));
-    D.f('uOffset', offset);
-    const count = Math.min(v.particles, MAX);
-    // More particles overlap more, so each one is dimmer: the picture keeps the same brightness.
-    D.f('uGain', Math.min(1, 5000 / count) ** 0.6);
-    gl.drawArrays(gl.TRIANGLES, 0, count * 6);
-  });
-
-  [read, write] = [write, read];
-  monitor.end();
-}
 
 // --- Space pauses. vippa keeps typing inside the panel from reaching this. --
 window.addEventListener('keydown', (e) => {
@@ -632,8 +412,323 @@ window.addEventListener('keydown', (e) => {
 
 // For the end-to-end test.
 Object.assign(window, { demo: state });
-
-window.addEventListener('resize', resize);
 spawn();
-resize();
-requestAnimationFrame(frame);
+
+if (device) draw(device);
+else {
+  // Without WebGPU the panel still works; only the picture is missing.
+  const note = document.createElement('p');
+  note.id = 'no-gpu';
+  note.textContent = 'This demo draws with WebGPU, which this browser doesn’t offer.';
+  document.body.append(note);
+  let last = performance.now();
+  const idle = (now: number): void => {
+    v = l.frame(Math.min(0.05, (now - last) / 1000)).of(state);
+    last = now;
+    showCaption();
+    requestAnimationFrame(idle);
+  };
+  requestAnimationFrame(idle);
+}
+
+// --- GPU -----------------------------------------------------------------
+function draw(device: GPUDevice): void {
+  const gpu = canvas.getContext('webgpu') as GPUCanvasContext;
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  // The picture builds up in its own texture: each frame dims it toward the background (which
+  // is what makes trails) and draws on top, then draws it to the canvas, whose texture is new
+  // every frame.
+  gpu.configure({ device, format, alphaMode: 'opaque' });
+
+  const buffer = (size: number, usage: number): GPUBuffer =>
+    device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
+  // Two state buffers, swapped every frame: the step reads one and writes the other.
+  const seedData = new Float32Array(MAX * 4);
+  for (let i = 0; i < MAX; i++) {
+    seedData[i * 4] = Math.random();
+    seedData[i * 4 + 1] = Math.random();
+    seedData[i * 4 + 2] = Math.random() * 4;
+    seedData[i * 4 + 3] = 1;
+  }
+  const particles = [0, 1].map(() => {
+    const b = buffer(seedData.byteLength, GPUBufferUsage.STORAGE);
+    device.queue.writeBuffer(b, 0, seedData);
+    return b;
+  }) as [GPUBuffer, GPUBuffer];
+  const stepData = new ArrayBuffer(UPDATE_SIZE);
+  const stepF = new Float32Array(stepData);
+  const stepU = new Uint32Array(stepData);
+  const stepBuffer = buffer(UPDATE_SIZE, GPUBufferUsage.UNIFORM);
+  const drawData = new ArrayBuffer(DRAW_SIZE);
+  const drawF = new Float32Array(drawData);
+  const drawU = new Uint32Array(drawData);
+  const drawBuffer = buffer(DRAW_SIZE, GPUBufferUsage.UNIFORM);
+  const fadeData = new Float32Array(4);
+  const fadeBuffer = buffer(16, GPUBufferUsage.UNIFORM);
+
+  // --- Color ---------------------------------------------------------------
+  const STRIP = 256;
+  const strip = document.createElement('canvas');
+  strip.width = STRIP;
+  strip.height = 1;
+  const sg = strip.getContext('2d') as CanvasRenderingContext2D;
+  const paletteTex = device.createTexture({
+    size: [STRIP, 1],
+    format: 'rgba8unorm',
+    usage:
+      GPUTextureUsage.TEXTURE_BINDING |
+      GPUTextureUsage.COPY_DST |
+      GPUTextureUsage.RENDER_ATTACHMENT,
+  });
+  let lastPalette: unknown[] = [];
+  const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
+  const toSrgb = (c: number): number =>
+    c <= 0.0031308 ? c * 12.92 : 1.055 * Math.max(0, c) ** (1 / 2.4) - 0.055;
+
+  /** Paints the palette into a strip and uploads it as a texture, when it has changed. */
+  function updatePalette(): void {
+    const { palette, from, via, to } = v;
+    if (
+      palette === lastPalette[0] &&
+      from === lastPalette[1] &&
+      via === lastPalette[2] &&
+      to === lastPalette[3]
+    )
+      return;
+    lastPalette = [palette, from, via, to];
+    const list =
+      v.palette === 'Custom' ? [v.from, hex(v.via), v.to, v.from] : [...PALETTES[v.palette]];
+    const grad = sg.createLinearGradient(0, 0, STRIP, 0);
+    list.forEach((c, i) => {
+      grad.addColorStop(i / (list.length - 1), c);
+    });
+    sg.fillStyle = grad;
+    sg.fillRect(0, 0, STRIP, 1);
+    device.queue.copyExternalImageToTexture({ source: strip }, { texture: paletteTex }, [STRIP, 1]);
+  }
+
+  // --- Pipelines -------------------------------------------------------------
+  const step = device.createComputePipeline({
+    layout: 'auto',
+    compute: { module: device.createShaderModule({ code: UPDATE }), entryPoint: 'main' },
+  });
+  const stepGroups = [0, 1].map((i) =>
+    device.createBindGroup({
+      layout: step.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: stepBuffer } },
+        { binding: 1, resource: { buffer: particles[i as 0 | 1] } },
+        { binding: 2, resource: { buffer: particles[(1 - i) as 0 | 1] } },
+      ],
+    }),
+  );
+
+  const blend = (operation: GPUBlendOperation, dstFactor: GPUBlendFactor): GPUBlendState => {
+    const c: GPUBlendComponent = { operation, srcFactor: 'one', dstFactor };
+    return { color: c, alpha: c };
+  };
+  const BLENDS: Record<Blend, GPUBlendState> = {
+    glow: blend('add', 'one'),
+    screen: blend('add', 'one-minus-src'),
+    paint: blend('add', 'one-minus-src-alpha'),
+    subtract: blend('reverse-subtract', 'one'),
+  };
+  const particleModule = device.createShaderModule({ code: PARTICLES });
+  const fadeModule = device.createShaderModule({ code: FADE });
+  // One layout for every blend's pipeline, so they share bind groups.
+  const particleLayout = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: {} },
+      { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      { binding: 3, visibility: GPUShaderStage.VERTEX, texture: {} },
+      { binding: 4, visibility: GPUShaderStage.VERTEX, sampler: {} },
+    ],
+  });
+  const particlePipelines = new Map<Blend, GPURenderPipeline>();
+  const particlePipeline = (b: Blend): GPURenderPipeline => {
+    let pipeline = particlePipelines.get(b);
+    if (!pipeline) {
+      pipeline = device.createRenderPipeline({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [particleLayout] }),
+        vertex: { module: particleModule, entryPoint: 'vs' },
+        fragment: {
+          module: particleModule,
+          entryPoint: 'fs',
+          targets: [{ format, blend: BLENDS[b] }],
+        },
+      });
+      particlePipelines.set(b, pipeline);
+    }
+    return pipeline;
+  };
+  const sampler = device.createSampler({
+    magFilter: 'linear',
+    minFilter: 'linear',
+    addressModeU: 'repeat',
+  });
+  // Drawing reads the state before the step and after it.
+  const particleGroups = [0, 1].map((i) =>
+    device.createBindGroup({
+      layout: particleLayout,
+      entries: [
+        { binding: 0, resource: { buffer: drawBuffer } },
+        { binding: 1, resource: { buffer: particles[i as 0 | 1] } },
+        { binding: 2, resource: { buffer: particles[(1 - i) as 0 | 1] } },
+        { binding: 3, resource: paletteTex.createView() },
+        { binding: 4, resource: sampler },
+      ],
+    }),
+  );
+  const fade = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module: fadeModule, entryPoint: 'vs' },
+    fragment: {
+      module: fadeModule,
+      entryPoint: 'fs',
+      targets: [{ format, blend: BLENDS.paint }],
+    },
+  });
+  const fadeGroup = device.createBindGroup({
+    layout: fade.getBindGroupLayout(0),
+    entries: [{ binding: 0, resource: { buffer: fadeBuffer } }],
+  });
+  const showModule = device.createShaderModule({ code: SHOW });
+  const show = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module: showModule, entryPoint: 'vs' },
+    fragment: { module: showModule, entryPoint: 'fs', targets: [{ format }] },
+  });
+  let showGroup: GPUBindGroup | undefined;
+
+  // --- Frame ---------------------------------------------------------------
+  const dpr = (): number => Math.min(devicePixelRatio, 2);
+  let picture: GPUTexture | undefined;
+  /** The background in the canvas's sRGB, at `alpha`. */
+  const background = (alpha: number): GPUColor => {
+    const { r, g, b } = v.background;
+    return { r: toSrgb(r), g: toSrgb(g), b: toSrgb(b), a: alpha };
+  };
+  /** Draws the picture to the canvas. */
+  const present = (encoder: GPUCommandEncoder): void => {
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [
+        { view: gpu.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' },
+      ],
+    });
+    pass.setPipeline(show);
+    pass.setBindGroup(0, showGroup as GPUBindGroup);
+    pass.draw(3);
+    pass.end();
+  };
+  function resize(): void {
+    canvas.width = Math.round(innerWidth * dpr());
+    canvas.height = Math.round(innerHeight * dpr());
+    picture?.destroy();
+    picture = device.createTexture({
+      size: [canvas.width, canvas.height],
+      format,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    showGroup = device.createBindGroup({
+      layout: show.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: picture.createView() }],
+    });
+    // Start from the background, and show it while paused.
+    const encoder = device.createCommandEncoder();
+    encoder
+      .beginRenderPass({
+        colorAttachments: [
+          {
+            view: picture.createView(),
+            loadOp: 'clear',
+            clearValue: background(1),
+            storeOp: 'store',
+          },
+        ],
+      })
+      .end();
+    present(encoder);
+    device.queue.submit([encoder.finish()]);
+  }
+
+  let current = 0;
+  let last = performance.now();
+  let time = 0;
+  let offset = 0;
+  function frame(now: number): void {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    requestAnimationFrame(frame);
+    // What to draw: the panel's values, with a playing journey's and the sounds' on top.
+    v = l.frame(dt).of(state);
+    showCaption();
+    if (state.paused) return;
+    monitor.begin();
+    updatePalette();
+    time += dt;
+    offset = (((offset + v.cycle * dt) % 1) + 1) % 1;
+    const w = canvas.width;
+    const h = canvas.height;
+    const count = Math.min(v.particles, MAX);
+
+    // 1. Step every shown particle into the other state buffer.
+    stepF.set(phases, 0);
+    for (let i = 0; i < 5; i++) stepF.set(vortices.slice(i * 3, i * 3 + 3), 4 + i * 4);
+    const rad = (v.heading * Math.PI) / 180;
+    // Screen y grows downward in the field, so "up" is negative y.
+    stepF.set(
+      [
+        Math.cos(rad) * v.wind,
+        -Math.sin(rad) * v.wind,
+        time,
+        dt,
+        v.speed,
+        v.detail,
+        v.twist,
+        v.morph,
+        w / h,
+      ],
+      24,
+    );
+    stepU.set([SHAPES[v.shape], reset, count], 33);
+    device.queue.writeBuffer(stepBuffer, 0, stepData);
+    reset = 0;
+    const encoder = device.createCommandEncoder();
+    const sim = encoder.beginComputePass({ timestampWrites: monitor.timestampWrites('compute') });
+    sim.setPipeline(step);
+    sim.setBindGroup(0, stepGroups[current] as GPUBindGroup);
+    sim.dispatchWorkgroups(Math.ceil(count / 64));
+    sim.end();
+
+    // 2. Dim the picture toward the background, then draw each particle's step on top.
+    fadeData.set(Object.values(background(v.fade)) as number[]);
+    device.queue.writeBuffer(fadeBuffer, 0, fadeData);
+    // More particles overlap more, so each one is dimmer: the picture keeps the same brightness.
+    drawF.set([w, h, Math.max(1, v.width * dpr()), offset, Math.min(1, 5000 / count) ** 0.6]);
+    drawU[5] = v.dots ? 1 : 0;
+    device.queue.writeBuffer(drawBuffer, 0, drawData);
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [
+        { view: (picture as GPUTexture).createView(), loadOp: 'load', storeOp: 'store' },
+      ],
+      timestampWrites: monitor.timestampWrites('render'),
+    });
+    pass.setPipeline(fade);
+    pass.setBindGroup(0, fadeGroup);
+    pass.draw(3);
+    pass.setPipeline(particlePipeline(v.blend));
+    pass.setBindGroup(0, particleGroups[current] as GPUBindGroup);
+    pass.draw(count * 6);
+    pass.end();
+    present(encoder);
+    device.queue.submit([encoder.finish()]);
+
+    current = 1 - current;
+    monitor.end();
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+}

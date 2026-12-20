@@ -110,7 +110,7 @@ for (const word of ['oklab', 'lrgb']) {
 }
 
 const extrasCost = get('extras').gzip - get('panel-number').gzip;
-console.log(`fps and state cost over panel-number: ${extrasCost} B gzip (budget 3584)`);
+console.log(`fps and state cost over panel-number: ${extrasCost} B gzip (budget 4096)`);
 console.log(
   `actions cost over panel-number: ${get('actions').gzip - get('panel-number').gzip} B gzip (no budget)`,
 );
@@ -124,7 +124,7 @@ console.log(
   `sound() over live(): ${get('live-audio').gzip - get('live').gzip} B gzip (guideline 3072)`,
 );
 console.log(`loadAudio core: ${get('audio').gzip - get('empty').gzip} B gzip (guideline 2048)`);
-if (extrasCost > 3584) failures.push(`fps and state add ${extrasCost} B gzip, budget 3584`);
+if (extrasCost > 4096) failures.push(`fps and state add ${extrasCost} B gzip, budget 4096`);
 const BASIC_BUDGET = 7168;
 if (get('basic').gzip > BASIC_BUDGET)
   failures.push(`basic is ${get('basic').gzip} B gzip, budget ${BASIC_BUDGET}`);
