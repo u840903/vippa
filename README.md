@@ -161,14 +161,46 @@ An icon there is a list of `[tag, attributes]` pairs in a 24×24 box, drawn with
 
 ### Frame rate
 
-`fps(parent, { label?, open?, icon?, gl? })` adds its own collapsible section (titled "Performance" by default). It shows a graph against the display's frame budget (dashed; 8.33 ms at 120 Hz), drawn in the warning color where it goes above, over an FPS bar: the current rate, where a full bar is the display's rate, with lines at the lowest, average and highest rate of the last 30 seconds (the bar's tooltip gives them). The rate turns the warning color while frames are being dropped. In Chromium-based browsers a MEM bar shows the JavaScript heap: used, against what the browser has reserved, so it drops at each garbage collection (its tooltip gives the limit). Other browsers don't report it, and GPU memory (textures, buffers) isn't readable from WebGL. Until your app reports timings, the graph shows the slowest gap between frames, which sits on the budget line while frames come on time. It counts the browser's animation frames. If your app renders only some frames, call `tick()` on the returned monitor once per rendered frame, and it counts those instead.
+`fps(parent, { label?, open?, icon?, device?, gl? })` adds its own collapsible section (titled "Performance" by default). It shows a graph against the display's frame budget (dashed; 8.33 ms at 120 Hz), drawn in the warning color where it goes above, over an FPS bar: the current rate, where a full bar is the display's rate, with lines at the lowest, average and highest rate of the last 30 seconds (the bar's tooltip gives them). The rate turns the warning color while frames are being dropped. In Chromium-based browsers a MEM bar shows the JavaScript heap: used, against what the browser has reserved, so it drops at each garbage collection (its tooltip gives the limit). Other browsers don't report it, and GPU memory (textures, buffers) isn't readable from WebGPU or WebGL. Until your app reports timings, the graph shows the slowest gap between frames, which sits on the budget line while frames come on time. It counts the browser's animation frames. If your app renders only some frames, call `tick()` on the returned monitor once per rendered frame, and it counts those instead.
 
 To see where a frame's time goes, report it to the monitor. The graph then shows the work per frame, the slower of CPU and GPU time, since the two run side by side; how far it stays below the budget line is your headroom. Bars show the CPU and GPU time per frame as a share of the budget, and the GPU bar's tooltip splits it into compute and render.
 
+With WebGPU, pass your device and give each pass you want timed the monitor's `timestampWrites`:
+
 ```js
-const monitor = fps(p, { gl }); // gl: your WebGL2 context, for GPU timing
+const adapter = await navigator.gpu.requestAdapter();
+const device = await adapter.requestDevice({
+  // Ask for timestamp queries where the GPU has them.
+  requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
+});
+const monitor = fps(p, { device });
+
 function frame() {
   monitor.begin(); // CPU time, until end()
+  const encoder = device.createCommandEncoder();
+  const sim = encoder.beginComputePass({ timestampWrites: monitor.timestampWrites('compute') });
+  // …
+  sim.end();
+  const draw = encoder.beginRenderPass({
+    colorAttachments: [/* … */],
+    timestampWrites: monitor.timestampWrites('render'),
+  });
+  // …
+  draw.end();
+  device.queue.submit([encoder.finish()]);
+  monitor.end();
+  requestAnimationFrame(frame);
+}
+```
+
+`timestampWrites(phase)` returns `undefined` when the device wasn't created with `timestamp-query` (Firefox doesn't offer it yet), which times nothing, so the same code runs everywhere. It times up to 8 passes a frame; passes of one phase add up. Submit the passes in the same animation frame: the monitor resolves the queries on its next frame and reads them back without stalling, so results arrive a frame or two late. Chrome rounds timestamps to 100 µs unless WebGPU Developer Features is on in `chrome://flags`.
+
+With WebGL2, pass your context and wrap the work in `gpu()`:
+
+```js
+const monitor = fps(p, { gl }); // gl: your WebGL2 context
+function frame() {
+  monitor.begin();
   monitor.gpu('compute', () => simulate()); // GPU time, split into compute…
   monitor.gpu('render', () => draw()); // …and render
   monitor.end();
@@ -176,7 +208,9 @@ function frame() {
 }
 ```
 
-GPU timing needs the `EXT_disjoint_timer_query_webgl2` extension; without it, or without `gl`, `gpu()` only runs the work. Results arrive a few frames late and are dropped when the GPU reports a disjoint event. A GPU timer gives elapsed time, not cost: a GPU that slows its clock when lightly loaded reports longer times, and one that overlaps a frame with the next (Apple's do) can report more time than a frame lasts. So what the monitor shows is capped by the time between frames, and the GPU bar's tooltip gives the timer's own values. CPU time covers only the work between `begin()` and `end()`, not the browser's own compositing.
+WebGL timing needs the `EXT_disjoint_timer_query_webgl2` extension; without it, or without `gl`, `gpu()` only runs the work. Results arrive a few frames late and are dropped when the GPU reports a disjoint event.
+
+A GPU timer gives elapsed time, not cost: a GPU that slows its clock when lightly loaded reports longer times, and one that overlaps a frame with the next (Apple's do) can report more time than a frame lasts. So what the monitor shows is capped by the time between frames, and the GPU bar's tooltip gives the timer's own values. CPU time covers only the work between `begin()` and `end()`, not the browser's own compositing.
 
 ### Colors
 
@@ -192,7 +226,7 @@ The panel is dark by default; set `--vippa-scheme: light`, or `light dark` to fo
 
 ## Examples
 
-[`examples/flow-field`](https://github.com/u840903/vippa/tree/main/examples/flow-field) is a full-screen WebGL2 flow field with up to 250,000 particles, driven by a panel that uses every control type, `search`, `actions`, `fps`, `persist` and button shortcuts, with scenes, sounds and journeys from `live()`. Run `pnpm examples` and open the printed address.
+[`examples/flow-field`](https://github.com/u840903/vippa/tree/main/examples/flow-field) is a full-screen WebGPU flow field with up to 250,000 particles, stepped by a compute shader and timed pass by pass in the Performance section, driven by a panel that uses every control type, `search`, `actions`, `fps`, `persist` and button shortcuts, with scenes, sounds and journeys from `live()`. Run `pnpm examples` and open the printed address in a browser with WebGPU; elsewhere the panel works without the picture.
 
 ## Development
 

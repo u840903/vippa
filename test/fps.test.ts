@@ -58,6 +58,72 @@ function fakeGl(ns: { compute: number; render: number } | null) {
   return gl;
 }
 
+// A stand-in for a WebGPU device with the timestamp-query feature. `pass(writes, phase)` plays a
+// pass the app encoded with those timestampWrites: it writes the two timestamps the GPU would,
+// `ns[phase]` apart. Resolving, copying and mapping copy the values the way the GPU would.
+function fakeDevice(ns: { compute: number; render: number }, features = ['timestamp-query']) {
+  let clock = 1000n;
+  const device = {
+    live: 0,
+    submits: 0,
+    features: new Set(features),
+    createQuerySet: ({ count }: { count: number }) => {
+      device.live += 1;
+      return { values: new BigInt64Array(count), destroy: () => (device.live -= 1) };
+    },
+    createBuffer: ({ size }: { size: number }) => {
+      device.live += 1;
+      const data = new ArrayBuffer(size);
+      return {
+        data,
+        destroy: () => (device.live -= 1),
+        mapAsync: () => Promise.resolve(),
+        getMappedRange: (offset: number, length: number) => data.slice(offset, offset + length),
+        unmap: () => {},
+      };
+    },
+    createCommandEncoder: () => {
+      const work: (() => void)[] = [];
+      return {
+        resolveQuerySet: (
+          set: { values: BigInt64Array },
+          first: number,
+          count: number,
+          to: { data: ArrayBuffer },
+          at: number,
+        ) =>
+          work.push(() =>
+            new BigInt64Array(to.data, at).set(set.values.subarray(first, first + count)),
+          ),
+        copyBufferToBuffer: (
+          from: { data: ArrayBuffer },
+          a: number,
+          to: { data: ArrayBuffer },
+          b: number,
+          size: number,
+        ) =>
+          work.push(() => new Uint8Array(to.data, b, size).set(new Uint8Array(from.data, a, size))),
+        finish: () => work,
+      };
+    },
+    queue: {
+      submit: (buffers: (() => void)[][]) => {
+        device.submits += 1;
+        for (const run of buffers.flat()) run();
+      },
+    },
+    pass(writes: GPURenderPassTimestampWrites | undefined, phase: 'compute' | 'render') {
+      if (!writes) return;
+      const { values } = writes.querySet as unknown as { values: BigInt64Array };
+      values[writes.beginningOfPassWriteIndex as number] = clock;
+      clock += BigInt(ns[phase]);
+      values[writes.endOfPassWriteIndex as number] = clock;
+      clock += 1000n;
+    },
+  };
+  return device;
+}
+
 describe('fps', () => {
   test('takes an icon before its title', () => {
     const p = makePanel();
@@ -173,6 +239,109 @@ describe('fps', () => {
     expect(q(m.element, 'small').hidden).toBe(false);
     m.dispose();
     expect(gl.live).toBe(0);
+  });
+
+  test('timestampWrites() times WebGPU passes, split into compute and render', async () => {
+    const device = fakeDevice({ compute: 1e6, render: 2.5e6 });
+    const p = makePanel();
+    const m = fps(p, { device: device as unknown as GPUDevice });
+    await everyFrame(() => {
+      // Two compute passes add up; render is one.
+      device.pass(m.timestampWrites('compute'), 'compute');
+      device.pass(m.timestampWrites('compute'), 'compute');
+      device.pass(m.timestampWrites('render'), 'render');
+    });
+    const line = barOf(m.element, 'GPU');
+    expect(line.hidden).toBe(false);
+    expect(timeOf(m.element, 'GPU')).toBe('4.50 ms');
+    expect(line.title).toBe('timer: compute 2.00 ms · render 2.50 ms');
+    expect(q(m.element, 'small').hidden).toBe(false);
+    m.dispose();
+    expect(device.live).toBe(0);
+  });
+
+  test('timestampWrites() hands out at most 8 passes a frame, on a few reused query sets', async () => {
+    const device = fakeDevice({ compute: 0, render: 1e6 });
+    const p = makePanel();
+    const m = fps(p, { device: device as unknown as GPUDevice });
+    const handed: (GPURenderPassTimestampWrites | undefined)[] = [];
+    for (let i = 0; i < 10; i++) handed.push(m.timestampWrites('render'));
+    expect(handed.filter(Boolean)).toHaveLength(8);
+    expect(handed.map((w) => w?.beginningOfPassWriteIndex)).toEqual([
+      0,
+      2,
+      4,
+      6,
+      8,
+      10,
+      12,
+      14,
+      undefined,
+      undefined,
+    ]);
+    // Passes that aren't written resolve to 0 and are skipped.
+    await frames(2);
+    await everyFrame(() => device.pass(m.timestampWrites('render'), 'render'), 300);
+    expect(device.live).toBeLessThanOrEqual(4 * 3);
+    m.dispose();
+    expect(device.live).toBe(0);
+  });
+
+  test('timestampWrites() is undefined without a device or its timestamp-query feature', async () => {
+    const p = makePanel();
+    const device = fakeDevice({ compute: 0, render: 1e6 }, []);
+    const plain = fps(p);
+    const none = fps(p, { device: device as unknown as GPUDevice });
+    expect(plain.timestampWrites('render')).toBeUndefined();
+    expect(none.timestampWrites('compute')).toBeUndefined();
+    await frames(2);
+    expect(device.submits).toBe(0);
+    expect(barOf(none.element, 'GPU').hidden).toBe(true);
+  });
+
+  test('times passes on a real WebGPU device, where the browser has one', async (ctx) => {
+    const adapter = await navigator.gpu?.requestAdapter();
+    if (!adapter?.features.has('timestamp-query')) return ctx.skip();
+    const device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query'] });
+    const module = device.createShaderModule({
+      code: '@group(0) @binding(0) var<storage, read_write> v: array<f32>;\n@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) i: vec3u) { v[i.x] = sin(f32(i.x)); }',
+    });
+    const pipeline = device.createComputePipeline({
+      layout: 'auto',
+      compute: { module, entryPoint: 'main' },
+    });
+    const data = device.createBuffer({ size: 4 * 65536, usage: GPUBufferUsage.STORAGE });
+    const group = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: data } }],
+    });
+    const target = device.createTexture({
+      size: [64, 64],
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    const p = makePanel();
+    const m = fps(p, { device });
+    await everyFrame(() => {
+      const encoder = device.createCommandEncoder();
+      const c = encoder.beginComputePass({ timestampWrites: m.timestampWrites('compute') });
+      c.setPipeline(pipeline);
+      c.setBindGroup(0, group);
+      c.dispatchWorkgroups(1024);
+      c.end();
+      encoder
+        .beginRenderPass({
+          colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
+          timestampWrites: m.timestampWrites('render'),
+        })
+        .end();
+      device.queue.submit([encoder.finish()]);
+    }, 1200);
+    expect(barOf(m.element, 'GPU').hidden).toBe(false);
+    expect(timeOf(m.element, 'GPU')).toMatch(/^\d+\.\d\d ms$/);
+    expect(barOf(m.element, 'GPU').title).toMatch(/^timer: compute [\d.]+ ms · render [\d.]+ ms$/);
+    m.dispose();
+    device.destroy();
   });
 
   test('the rate is marked when a frame was dropped', async () => {

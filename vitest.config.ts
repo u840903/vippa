@@ -21,7 +21,11 @@ export default defineConfig({
       provider: playwright(),
       headless: true,
       instances: [
-        { browser: 'chromium' },
+        // WebGPU, for the Performance section's real-device test; headless Chromium needs the flag.
+        {
+          browser: 'chromium',
+          provider: playwright({ launchOptions: { args: ['--enable-unsafe-webgpu'] } }),
+        },
         { browser: 'firefox', provider: firefox },
         { browser: 'webkit' },
       ],

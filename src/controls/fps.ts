@@ -23,6 +23,10 @@ const WINDOW_MS = 500;
 const SAMPLES = 60;
 // Queries the GPU hasn't answered yet; past this many, the oldest are dropped.
 const MAX_PENDING = 64;
+// WebGPU: the passes timed in one frame, and the frames read back at once. Past either, passes
+// aren't timed until a batch comes back.
+const PASSES = 8;
+const BATCHES = 4;
 
 /** The two kinds of GPU work `gpu()` times. */
 export type GpuPhase = 'compute' | 'render';
@@ -40,9 +44,16 @@ export interface FpsMonitor {
   /** Ends the CPU timing started by `begin()`; the monitor shows the average per frame. */
   end(): void;
   /**
-   * Runs `draw` and times the GPU work it issues, as `compute` (simulation passes) or `render`
-   * (drawing). Needs the `gl` option and the EXT_disjoint_timer_query_webgl2 extension; without
-   * them it only runs `draw`. Several calls for one phase in a frame add up.
+   * WebGPU: the `timestampWrites` for one compute or render pass, timing it as `compute`
+   * (simulation passes) or `render` (drawing). Needs the `device` option, created with the
+   * `timestamp-query` feature; without it, or past 8 passes in a frame, it returns `undefined`,
+   * which times nothing. Submit the pass in the same animation frame. Passes of a phase add up.
+   */
+  timestampWrites(phase: GpuPhase): GPURenderPassTimestampWrites | undefined;
+  /**
+   * WebGL2: runs `draw` and times the GPU work it issues, as `compute` or `render`. Needs the
+   * `gl` option and the EXT_disjoint_timer_query_webgl2 extension; without them it only runs
+   * `draw`. Several calls for one phase in a frame add up.
    */
   gpu(phase: GpuPhase, draw: () => void): void;
   dispose(): void;
@@ -59,6 +70,14 @@ interface Pending {
   query: WebGLQuery;
   phase: GpuPhase;
   frame: number;
+}
+
+// WebGPU: one frame's timestamp queries, two per pass, and the buffers they're read through.
+interface Batch {
+  set: GPUQuerySet;
+  resolve: GPUBuffer;
+  read: GPUBuffer;
+  passes: { phase: GpuPhase; frame: number }[];
 }
 
 interface Sum {
@@ -108,11 +127,18 @@ const el = <K extends keyof HTMLElementTagNameMap>(
  * rate turns the warning color when a frame was dropped. Once the app reports timings, the graph
  * shows the work per frame (the slower of CPU and GPU, which run side by side) and bars show the
  * CPU and GPU time per frame (GPU split into compute and render) as a share of the budget; until
- * then it shows the slowest gap between frames.
+ * then it shows the slowest gap between frames. GPU time comes from WebGPU timestamp queries
+ * (`device` and `timestampWrites()`) or a WebGL2 timer (`gl` and `gpu()`).
  */
 export function fps(
   parent: Container,
-  options: { label?: string; open?: boolean; icon?: Element; gl?: WebGL2RenderingContext } = {},
+  options: {
+    label?: string;
+    open?: boolean;
+    icon?: Element;
+    device?: GPUDevice;
+    gl?: WebGL2RenderingContext;
+  } = {},
 ): FpsMonitor {
   const section = folder(parent, options.label ?? 'Performance', {
     open: options.open,
@@ -150,7 +176,7 @@ export function fps(
   const cpuBar = bar('CPU', 1);
   const gpuBar = bar('GPU', 2);
   // The JavaScript heap, where the browser tells (Chromium's performance.memory): used, against
-  // what's reserved, so a garbage collection empties it a little. GPU memory isn't readable.
+  // what's reserved, so a garbage collection empties it a little. Neither WebGPU nor WebGL tells GPU memory.
   const memBar = bar('MEM', 1);
   // The key to the GPU bar's two shades, shown once the app times compute work.
   const legend = el('small');
@@ -192,6 +218,11 @@ export function fps(
   const pending: Pending[] = [];
   const spare: WebGLQuery[] = [];
   let timing = false;
+  // WebGPU: timed only on a device made with the timestamp-query feature.
+  const device = options.device?.features.has('timestamp-query') ? options.device : undefined;
+  const batches: Batch[] = [];
+  const free: Batch[] = [];
+  let batch: Batch | undefined;
 
   // Counts one measured frame and keeps the longest gap between two of them (like the largest
   // of `gaps`, but between the app's frames once it calls tick()).
@@ -215,6 +246,37 @@ export function fps(
         add(gpu[p.phase], gl.getQueryParameter(p.query, gl.QUERY_RESULT) / 1e6, p.frame);
       spare.push(p.query);
     }
+  };
+
+  // WebGPU: resolves the queries handed out since the last call and reads them back. The app
+  // submitted its passes earlier in this animation frame or the one before, and the queue runs
+  // in order. Queries a pass didn't write resolve to 0 and are skipped.
+  const resolve = (): void => {
+    const b = batch;
+    if (!device || !b) return;
+    batch = undefined;
+    const size = b.passes.length * 16;
+    const encoder = device.createCommandEncoder();
+    encoder.resolveQuerySet(b.set, 0, b.passes.length * 2, b.resolve, 0);
+    encoder.copyBufferToBuffer(b.resolve, 0, b.read, 0, size);
+    device.queue.submit([encoder.finish()]);
+    // 1 is GPUMapMode.READ, which browsers without WebGPU don't define.
+    b.read.mapAsync(1, 0, size).then(
+      () => {
+        if (disposed) return;
+        const t = new BigInt64Array(b.read.getMappedRange(0, size));
+        for (const [i, p] of b.passes.entries()) {
+          const from = t[i * 2] as bigint;
+          const to = t[i * 2 + 1] as bigint;
+          if (from && to >= from) add(gpu[p.phase], Number(to - from) / 1e6, p.frame);
+        }
+        b.read.unmap();
+        b.passes.length = 0;
+        free.push(b);
+      },
+      // Disposed, or the device was lost: the batch isn't used again.
+      () => {},
+    );
   };
 
   let ctx: CanvasRenderingContext2D | null = null;
@@ -419,6 +481,7 @@ export function fps(
     if (lastShown >= 0) gaps.push(now - lastShown);
     lastShown = now;
     poll();
+    resolve();
     flush(now);
     if (color && section.element.open) draw(now);
     rafId = requestAnimationFrame(loop);
@@ -452,6 +515,29 @@ export function fps(
       add(cpu, performance.now() - cpuStart, frame);
       cpuStart = -1;
     },
+    timestampWrites(phase) {
+      if (disposed || !device) return;
+      if (!batch && !free.length && batches.length < BATCHES) {
+        const buffer = (usage: number): GPUBuffer =>
+          device.createBuffer({ size: PASSES * 16, usage });
+        const b: Batch = {
+          set: device.createQuerySet({ type: 'timestamp', count: PASSES * 2 }),
+          // QUERY_RESOLVE | COPY_SRC, then MAP_READ | COPY_DST, as numbers for the same reason.
+          resolve: buffer(0x204),
+          read: buffer(0x9),
+          passes: [],
+        };
+        batches.push(b);
+        free.push(b);
+      }
+      batch ??= free.pop();
+      if (!batch || batch.passes.length >= PASSES) return;
+      const i = batch.passes.length * 2;
+      batch.passes.push({ phase, frame });
+      compute ||= phase === 'compute';
+      reveal(gpuBar);
+      return { querySet: batch.set, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 };
+    },
     gpu(phase, run) {
       // Only one timer query can run at a time, so a nested call is timed by its outer call.
       if (disposed || !gl || !ext || timing) return run();
@@ -476,6 +562,11 @@ export function fps(
       cancelAnimationFrame(rafId);
       resize.disconnect();
       if (gl) for (const q of [...spare, ...pending.map((p) => p.query)]) gl.deleteQuery(q);
+      for (const b of batches) {
+        b.set.destroy();
+        b.resolve.destroy();
+        b.read.destroy();
+      }
       section.dispose();
     },
   };

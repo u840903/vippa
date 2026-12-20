@@ -7,6 +7,10 @@ const demo = (page: import('@playwright/test').Page): Promise<Demo> =>
 test('flow field: slider, key isolation, text and reset all', async ({ page }) => {
   // Few particles, so a machine without a GPU (like CI) keeps the page responsive.
   await page.goto('/flow-field/?particles=5000');
+  // The page draws with WebGPU (SwiftShader where there's no GPU); without it, it shows a note.
+  // `demo` is set once the page has its GPU device, or knows it has none.
+  await page.waitForFunction(() => 'demo' in window);
+  await expect(page.locator('#no-gpu')).toHaveCount(0);
 
   // Only Scenes starts open.
   await page.getByText('General', { exact: true }).click();
