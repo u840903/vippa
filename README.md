@@ -161,7 +161,7 @@ An icon there is a list of `[tag, attributes]` pairs in a 24×24 box, drawn with
 
 ### Frame rate
 
-`fps(parent, { label?, open?, icon?, device?, gl? })` adds its own collapsible section (titled "Performance" by default). It shows a graph against the display's frame budget (dashed; 8.33 ms at 120 Hz), drawn in the warning color where it goes above, over an FPS bar: the current rate, where a full bar is the display's rate, with lines at the lowest, average and highest rate of the last 30 seconds (the bar's tooltip gives them). The rate turns the warning color while frames are being dropped. In Chromium-based browsers a MEM bar shows the JavaScript heap: used, against what the browser has reserved, so it drops at each garbage collection (its tooltip gives the limit). Other browsers don't report it, and GPU memory (textures, buffers) isn't readable from WebGPU or WebGL. Until your app reports timings, the graph shows the slowest gap between frames, which sits on the budget line while frames come on time. It counts the browser's animation frames. If your app renders only some frames, call `tick()` on the returned monitor once per rendered frame, and it counts those instead.
+`fps(parent, { label?, open?, icon?, device?, gl?, memory? })` adds its own collapsible section (titled "Performance" by default). It shows a graph against the display's frame budget (dashed; 8.33 ms at 120 Hz), drawn in the warning color where it goes above, over an FPS bar: the current rate, where a full bar is the display's rate, with lines at the lowest, average and highest rate of the last 30 seconds (the bar's tooltip gives them). The rate turns the warning color while frames are being dropped. In Chromium-based browsers a MEM bar shows the JavaScript heap: used, against what the browser has reserved, so it drops at each garbage collection (its tooltip gives the limit). Other browsers don't report it, and GPU memory (textures, buffers) isn't readable from WebGPU or WebGL. The heap doesn't count WebAssembly memory: pass yours as `memory` (a `WebAssembly.Memory`) and the bar adds it, in a lighter shade, in every browser. Until your app reports timings, the graph shows the slowest gap between frames, which sits on the budget line while frames come on time. It counts the browser's animation frames. If your app renders only some frames, call `tick()` on the returned monitor once per rendered frame, and it counts those instead.
 
 To see where a frame's time goes, report it to the monitor. The graph then shows the work per frame, the slower of CPU and GPU time, since the two run side by side; how far it stays below the budget line is your headroom. Bars show the CPU and GPU time per frame as a share of the budget, and the GPU bar's tooltip splits it into compute and render.
 
@@ -209,6 +209,15 @@ function frame() {
 ```
 
 WebGL timing needs the `EXT_disjoint_timer_query_webgl2` extension; without it, or without `gl`, `gpu()` only runs the work. Results arrive a few frames late and are dropped when the GPU reports a disjoint event.
+
+With anything else, such as a wasm engine (wgpu, Dawn, Emscripten) that runs its own timestamp queries, read the times yourself and report them in ms. Reports of a phase in a frame add up:
+
+```js
+monitor.report('compute', simMs);
+monitor.report('render', drawMs);
+```
+
+For an app that is all or partly wasm: `begin()` and `end()` time wasm on the main thread like any other code, so wrap the calls into it, or pass `begin`, `end` and `report` to the module as imports when its own loop drives the frames. Work in workers (wasm threads included) isn't timed; if a worker renders, call `tick()` for each frame it finishes.
 
 A GPU timer gives elapsed time, not cost: a GPU that slows its clock when lightly loaded reports longer times, and one that overlaps a frame with the next (Apple's do) can report more time than a frame lasts. So what the monitor shows is capped by the time between frames, and the GPU bar's tooltip gives the timer's own values. CPU time covers only the work between `begin()` and `end()`, not the browser's own compositing.
 

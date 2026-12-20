@@ -344,6 +344,56 @@ describe('fps', () => {
     device.destroy();
   });
 
+  test('report() adds GPU time measured elsewhere, split into compute and render', async () => {
+    const p = makePanel();
+    const m = fps(p);
+    await everyFrame(() => {
+      // Two reports of a phase in one frame add up.
+      m.report('compute', 0.5);
+      m.report('compute', 0.5);
+      m.report('render', 2);
+    });
+    const line = barOf(m.element, 'GPU');
+    expect(line.hidden).toBe(false);
+    expect(timeOf(m.element, 'GPU')).toBe('3.00 ms');
+    expect(line.title).toBe('timer: compute 1.00 ms · render 2.00 ms');
+    expect(q(m.element, 'small').hidden).toBe(false);
+    m.dispose();
+    m.report('render', 1);
+  });
+
+  test('with a wasm memory, the MEM bar adds it to the JavaScript heap', async () => {
+    const memory = new WebAssembly.Memory({ initial: 160 }); // 10 MB
+    const p = makePanel();
+    const m = fps(p, { memory });
+    await wait(700);
+    await frames(2);
+    const line = barOf(m.element, 'MEM');
+    expect(line.hidden).toBe(false);
+    const [wasm, heap] = [...line.querySelectorAll<HTMLElement>('i')].map((i) =>
+      Number.parseFloat(i.style.width),
+    );
+    expect(wasm).toBeGreaterThan(0);
+    if ('memory' in performance) {
+      expect(line.title).toMatch(
+        /^JS heap: \d+ MB used of \d+ MB reserved, limit \d+ MB · wasm: 10 MB$/,
+      );
+      expect(Number.parseInt(timeOf(m.element, 'MEM'), 10)).toBeGreaterThanOrEqual(10);
+      expect(heap).toBeGreaterThan(0);
+    } else {
+      // Only the wasm memory is known: it fills the bar.
+      expect(line.title).toBe('wasm: 10 MB');
+      expect(timeOf(m.element, 'MEM')).toBe('10 MB');
+      expect(wasm).toBe(100);
+    }
+    // Growing it shows at the next window.
+    memory.grow(160);
+    await wait(700);
+    await frames(2);
+    expect(line.title).toMatch(/wasm: 20 MB$/);
+    m.dispose();
+  });
+
   test('the rate is marked when a frame was dropped', async () => {
     const p = makePanel();
     const m = fps(p);
