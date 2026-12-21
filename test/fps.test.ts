@@ -179,12 +179,14 @@ describe('fps', () => {
     expect(timeOf(m.element, 'FPS')).toMatch(/^0 fps/);
   });
 
-  test('shows no CPU or GPU bar until the app reports timings', async () => {
+  test('shows no CPU or GPU bar until the app reports timings, and no legend', async () => {
     const p = makePanel();
     const m = fps(p);
     await wait(600);
     expect(barOf(m.element, 'CPU').hidden).toBe(true);
     expect(barOf(m.element, 'GPU').hidden).toBe(true);
+    // No compute/render legend; the only note is a tapped bar's details, hidden until a tap.
+    expect(m.element.textContent).not.toContain('compute');
     expect(q(m.element, 'small').hidden).toBe(true);
   });
 
@@ -205,7 +207,6 @@ describe('fps', () => {
     const ms = Number.parseFloat(timeOf(m.element, 'CPU'));
     expect(ms).toBeGreaterThanOrEqual(1);
     expect(timeOf(m.element, 'CPU')).toMatch(/ ms$/);
-    expect(q(m.element, 'small').hidden).toBe(true);
   });
 
   test('gpu() splits the GPU bar into compute and render, with the GPU-only rate', async () => {
@@ -236,7 +237,6 @@ describe('fps', () => {
       Number.parseFloat(i.style.width),
     );
     expect((c as number) / (r as number)).toBeCloseTo(2 / 3);
-    expect(q(m.element, 'small').hidden).toBe(false);
     m.dispose();
     expect(gl.live).toBe(0);
   });
@@ -255,7 +255,6 @@ describe('fps', () => {
     expect(line.hidden).toBe(false);
     expect(timeOf(m.element, 'GPU')).toBe('4.50 ms');
     expect(line.title).toBe('timer: compute 2.00 ms · render 2.50 ms');
-    expect(q(m.element, 'small').hidden).toBe(false);
     m.dispose();
     expect(device.live).toBe(0);
   });
@@ -357,7 +356,6 @@ describe('fps', () => {
     expect(line.hidden).toBe(false);
     expect(timeOf(m.element, 'GPU')).toBe('3.00 ms');
     expect(line.title).toBe('timer: compute 1.00 ms · render 2.00 ms');
-    expect(q(m.element, 'small').hidden).toBe(false);
     m.dispose();
     m.report('render', 1);
   });
@@ -443,7 +441,6 @@ describe('fps', () => {
         (data[i] as number) > 200 && (data[i + 1] as number) < 140 && (data[i + 3] as number) > 0;
     }
     expect(warm).toBe(true);
-    expect(q(m.element, 'small').hidden).toBe(true);
   });
 
   test('a MEM bar shows the JavaScript heap where the browser tells it', async () => {

@@ -8,7 +8,7 @@ import { fail } from './compile.js';
 import type { Scene } from './types.js';
 
 const CSS = `/*rg:scenes*/.rg-scene{display:flex;align-items:center;gap:8px;width:calc(100% - 8px);margin:0 4px;padding:6px 10px 6px 6px;border:0;border-radius:6px;background:0 0;color:var(--fg);text-align:left;cursor:pointer;transition:background .15s}
-.rg-scene:hover{background:var(--f)}
+@media (hover:hover){.rg-scene:hover{background:var(--f)}}
 .rg-scene:focus-visible{outline:1px solid var(--a);outline-offset:-1px}
 .rg-scene>span{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
 .rg-scene b{font-weight:500}

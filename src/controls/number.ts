@@ -2,7 +2,7 @@ import { createControl } from '../core/control.js';
 import { adopt } from '../core/styles.js';
 import type { Container, Control, KeysOf } from '../core/types.js';
 
-const CSS = `/*rg:number*/.rg-num{cursor:ew-resize;touch-action:none;font-variant-numeric:tabular-nums}
+const CSS = `/*rg:number*/.rg-num{cursor:ew-resize;touch-action:pan-y;font-variant-numeric:tabular-nums}
 .rg-num:focus,.rg-num.rg-short{cursor:text}
 input.rg-short{flex:0 0 48px;padding:0 4px;border-color:transparent}
 .rg-range{flex:1;appearance:none;height:14px;background:0 0;cursor:pointer}

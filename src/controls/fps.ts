@@ -9,15 +9,15 @@ const CSS = `/*rg:fps*/.rg-fps{flex-direction:column;align-items:stretch;gap:6px
 .rg-bars{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 8px}
 .rg-bars>div{display:contents}
 .rg-fps [hidden]{display:none}
-.rg-bars span,.rg-fps small{color:var(--mu)}
+.rg-bars span{color:var(--mu)}
 .rg-bar{position:relative;display:flex;height:6px;border-radius:3px;background:var(--f);overflow:hidden}
 .rg-bar b{position:absolute;top:0;bottom:0;width:2px;translate:-50%;background:var(--bg)}
 .rg-fps i{background:var(--a)}
 .rg-fps i.rg-c{opacity:.45}
+.rg-fps small{font-size:10px;color:var(--mu)}
 .rg-bars output{min-width:4.5em;text-align:right;font-variant-numeric:tabular-nums}
 .rg-bars output.rg-over{color:var(--vippa-warn,#ff6b5e)}
-.rg-fps small{font-size:10px;text-align:right}
-.rg-fps small i{display:inline-block;width:7px;height:7px;border-radius:2px;margin:0 3px 0 6px}`;
+`;
 
 const WINDOW_MS = 500;
 const SAMPLES = 60;
@@ -187,11 +187,24 @@ export function fps(
   // wasm memory too (the lighter part), which the heap doesn't count. Neither WebGPU nor WebGL
   // tells GPU memory.
   const memBar = bar('MEM', 2);
-  // The key to the GPU bar's two shades, shown once the app times compute work.
-  const legend = el('small');
-  legend.append(el('i', 'rg-c'), 'compute', el('i'), 'render');
-  legend.hidden = true;
-  widget.append(canvas, bars, legend);
+  // A tapped bar's details (its tooltip, which touch screens don't show), until it's tapped again.
+  const info = el('small');
+  const infoText = document.createTextNode('');
+  info.append(infoText);
+  info.hidden = true;
+  let tapped: HTMLElement | null = null;
+  const explain = (): void => {
+    const text = tapped?.title ?? '';
+    if (infoText.data !== text) infoText.data = text;
+    hide(info, !text);
+  };
+  // On the section's own element, so it goes with it.
+  bars.addEventListener('click', (e) => {
+    const line = (e.target as Element).closest<HTMLElement>('.rg-bars>div');
+    tapped = line === tapped ? null : line;
+    explain();
+  });
+  widget.append(canvas, bars, info);
   row.append(widget);
 
   const gl = options.gl;
@@ -221,7 +234,6 @@ export function fps(
   let rafId = 0;
   let disposed = false;
   let cpuStart = -1;
-  let compute = false;
   const cpu = sum();
   const gpu = { compute: sum(), render: sum() };
   const pending: Pending[] = [];
@@ -389,6 +401,7 @@ export function fps(
       if (fill) fill.style.width = share(part / full);
     }
     b.line.title = title;
+    if (b.line === tapped) explain();
   };
   // A time per frame, marked when it doesn't fit the budget.
   const time = (b: ReturnType<typeof bar>, parts: number[], title?: string): void => {
@@ -446,7 +459,6 @@ export function fps(
         // A bar whose timings stopped coming is hidden, until they come again.
         hide(cpuBar.line, !cpu.frames);
         hide(gpuBar.line, !gpuTimed());
-        hide(legend, !compute || !gpuTimed());
         if (cpu.frames) time(cpuBar, [average(cpu)]);
         const mem = (performance as { memory?: HeapMemory }).memory;
         // A wasm memory only grows, so all of it counts as used.
@@ -507,7 +519,6 @@ export function fps(
   // Called every frame the app times something: writes only what changes.
   const reveal = (b: ReturnType<typeof bar>): void => {
     hide(b.line, false);
-    hide(legend, !compute);
   };
 
   const handle: FpsMonitor = {
@@ -551,13 +562,11 @@ export function fps(
       if (!batch || batch.passes.length >= PASSES) return;
       const i = batch.passes.length * 2;
       batch.passes.push({ phase, frame });
-      compute ||= phase === 'compute';
       reveal(gpuBar);
       return { querySet: batch.set, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 };
     },
     report(phase, ms) {
       if (disposed) return;
-      compute ||= phase === 'compute';
       reveal(gpuBar);
       add(gpu[phase], ms, frame);
     },
@@ -566,7 +575,6 @@ export function fps(
       if (disposed || !gl || !ext || timing) return run();
       const query = spare.pop() ?? gl.createQuery();
       if (!query) return run();
-      compute ||= phase === 'compute';
       reveal(gpuBar);
       timing = true;
       gl.beginQuery(ext.TIME_ELAPSED_EXT, query);

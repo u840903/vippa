@@ -5,7 +5,7 @@ import { internals, sectionOf } from '../core/types.js';
 import { hooks, moved, onFinishChange, reset, values, walk } from './state.js';
 
 const CSS = `/*rg:actions*/.rg-undo{flex:none;height:20px;padding:0 6px;border:0;border-radius:4px;background:0 0;color:var(--mu);font-size:10.5px;font-weight:500;cursor:pointer;transition:color .15s,background .15s}
-.rg-undo:hover:not(:disabled){color:var(--fg);background:var(--f)}
+@media (hover:hover){.rg-undo:hover:not(:disabled){color:var(--fg);background:var(--f)}}
 .rg-undo:disabled{opacity:.35;cursor:default}
 .rg-undo.rg-done{color:var(--a)}
 .rg-panel:not([open])>summary>.rg-undo{display:none}`;

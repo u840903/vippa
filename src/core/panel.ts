@@ -40,6 +40,63 @@ export function emit(listeners: Set<FinishListener>, value: unknown, path: strin
   }
 }
 
+// Sheet heights, as shares of the window: half, and full less a strip at the top.
+const HALF = '50dvh';
+const FULL = 'calc(100dvh - 48px)';
+
+/**
+ * On a narrow screen, lets the floating panel's title bar be dragged: up to open it and make the
+ * sheet taller, down to make it shorter or close it. On release it snaps to closed, half or
+ * full height. A tap still opens and closes it.
+ */
+function sheet(host: HTMLElement, details: HTMLDetailsElement, signal: AbortSignal): void {
+  const summary = details.firstElementChild as HTMLElement;
+  const narrow = matchMedia('(max-width:600px)');
+  let pointer = -1;
+  let startY = 0;
+  let startH = 0;
+  let moved = false;
+  const on = <E extends Event>(type: string, fn: (e: E) => void): void =>
+    summary.addEventListener(type, fn as EventListener, { signal });
+  on<PointerEvent>('pointerdown', (e) => {
+    if (!narrow.matches || e.button) return;
+    pointer = e.pointerId;
+    startY = e.clientY;
+    startH = details.open ? host.offsetHeight : 0;
+    moved = false;
+  });
+  on<PointerEvent>('pointermove', (e) => {
+    if (e.pointerId !== pointer) return;
+    const dy = startY - e.clientY;
+    if (!moved && Math.abs(dy) < 6) return;
+    if (!moved) {
+      try {
+        summary.setPointerCapture(pointer);
+      } catch {
+        // Synthetic or already released pointers cannot be captured.
+      }
+    }
+    moved = true;
+    details.open = true;
+    host.style.setProperty('--rg-sheet', `${Math.max(startH + dy, summary.offsetHeight)}px`);
+  });
+  const end = (e: PointerEvent): void => {
+    if (e.pointerId !== pointer) return;
+    pointer = -1;
+    if (!moved) return;
+    const share = host.offsetHeight / innerHeight;
+    details.open = share > 0.25;
+    host.style.setProperty('--rg-sheet', share > 0.75 ? FULL : HALF);
+  };
+  on('pointerup', end);
+  on('pointercancel', end);
+  // A drag ends in a click on the title bar, which would open or close the panel again.
+  on<MouseEvent>('click', (e) => {
+    if (moved) e.preventDefault();
+    moved = false;
+  });
+}
+
 /** Creates a panel in its own shadow root. */
 export function panel(options: PanelOptions = {}): Panel {
   const host = document.createElement('div');
@@ -56,16 +113,12 @@ export function panel(options: PanelOptions = {}): Panel {
     hiddenRoots.add(root);
   }
 
+  // Without a container the panel floats top-right, or on a narrow screen docks to the bottom
+  // as a sheet (styles in BASE_CSS, on :host(.rg-host)).
   if (!options.container) {
-    // The host scrolls, not the panel, so the scrollbar sits in the host's right padding,
-    // outside the panel. The scroll area starts and ends 16px from the window edges. A mask
-    // rounds its corners like the panel's (two crossed rectangles plus a circle in each
-    // corner, all in the content box) and keeps the scrollbar strip, so rows scrolling past
-    // the pinned header or the bottom edge never show in the corners. `--r` is set on :host.
-    const d = 'calc(2*var(--r))';
-    const fill = 'linear-gradient(#000 0 0)';
-    host.style.cssText = `position:fixed;top:16px;right:6px;z-index:2147483000;box-sizing:border-box;max-height:calc(100vh - 32px);padding-right:10px;overflow:auto;scrollbar-width:thin;mask:${fill} 50%/calc(100% - ${d}) 100% no-repeat content-box,${fill} 50%/100% calc(100% - ${d}) no-repeat content-box,${['0 0', '100% 0', '0 100%', '100% 100%'].map((at) => `radial-gradient(closest-side,#000 97%,#0000) ${at}/${d} ${d} no-repeat content-box,`).join('')}${fill} 100% 0/10px 100% no-repeat border-box`;
+    host.className = 'rg-host';
     details.classList.add('rg-fixed');
+    sheet(host, details, signal);
   }
   if (options.width !== undefined) host.style.setProperty('--vippa-width', `${options.width}px`);
   const lw = options.labelWidth;
