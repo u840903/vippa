@@ -24,7 +24,7 @@ export function adopt(root: ShadowRoot, id: string, cssText: string): void {
 // rounds its corners like the panel's (two crossed rectangles plus a circle in each corner, all in
 // the content box) and keeps the scrollbar strip, so rows scrolling past the pinned header or the
 // bottom edge never show in the corners. On a narrow screen it is a sheet along the bottom
-// instead, as tall as --rg-sheet (set by dragging its title bar).
+// instead, half the window tall.
 // On a touch screen the whole panel is zoomed, so text is 16px (Safari zooms the page into
 // smaller inputs) and targets grow.
 export const BASE_CSS: string = `:host{all:initial;display:block;--r:var(--vippa-radius,12px)}
@@ -57,10 +57,8 @@ input[type=range]{border-radius:5px}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:10px;height:10px;margin-top:-4px;border:2px solid var(--fg);border-radius:50%;box-sizing:border-box;background:var(--rg-thumb,var(--a))}
 input[type=range]::-moz-range-thumb{width:10px;height:10px;border:2px solid var(--fg);border-radius:50%;box-sizing:border-box;background:var(--rg-thumb,var(--a))}
 canvas{border-radius:5px}
-@media (max-width:600px){:host(.rg-host){inset:auto 0 0;max-height:var(--rg-sheet,50dvh);padding:0;mask:none}
-.rg-fixed{width:auto;border-radius:var(--r) var(--r) 0 0;padding-bottom:env(safe-area-inset-bottom)}
-.rg-fixed>summary{touch-action:none}
-.rg-fixed>summary::before{content:"";position:absolute;top:4px;left:calc(50% - 18px);width:36px;height:4px;border-radius:2px;background:var(--l)}}
+@media (max-width:600px){:host(.rg-host){inset:auto 0 0;max-height:50dvh;padding:0;mask:none}
+.rg-fixed{width:auto;border-radius:var(--r) var(--r) 0 0;padding-bottom:env(safe-area-inset-bottom)}}
 @media (pointer:coarse){.rg-panel{zoom:1.4}
 .rg-panel input[type=range]{height:22px}
 .rg-panel input[type=range]::-webkit-slider-thumb{width:16px;height:16px;margin-top:-7px}

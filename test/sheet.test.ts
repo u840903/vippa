@@ -6,24 +6,8 @@ import { frames, makePanel, q } from './helpers.ts';
 // A phone-sized window, where a floating panel is a sheet along the bottom.
 const W = 390;
 const H = 700;
-const drag = (target: Element, from: number, to: number): void => {
-  const at = (type: string, y: number): boolean =>
-    target.dispatchEvent(
-      new PointerEvent(type, {
-        bubbles: true,
-        composed: true,
-        pointerId: 7,
-        clientY: y,
-        button: 0,
-      }),
-    );
-  at('pointerdown', from);
-  at('pointermove', (from + to) / 2);
-  at('pointermove', to);
-  at('pointerup', to);
-  // The browser ends a press on the title bar with a click, which toggles the panel.
-  (target as HTMLElement).click();
-};
+const press = (target: EventTarget): boolean =>
+  target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
 
 describe('sheet', () => {
   // Set once: WebKit's test frame can miss a resize back to narrow between tests.
@@ -48,27 +32,16 @@ describe('sheet', () => {
     expect(getComputedStyle(p.host).overscrollBehaviorY).toBe('none');
   });
 
-  test('dragging the title bar resizes it and snaps to closed, half or full on release', async () => {
+  test('a press outside closes it, a press inside does not', () => {
     const p = tall();
-    await frames(1);
-    const summary = q(p.root, '.rg-panel>summary');
     const details = q<HTMLDetailsElement>(p.root, '.rg-panel');
-    // Up past three quarters: full height, less a strip at the top.
-    drag(summary, H / 2, 60);
+    press(q(p.root, 'input'));
     expect(details.open).toBe(true);
-    expect(p.host.getBoundingClientRect().height).toBeCloseTo(H - 48, 0);
-    // Down to a third of the window: half.
-    drag(summary, 48, H - H / 3);
-    expect(p.host.getBoundingClientRect().height).toBeCloseTo(H / 2, 0);
-    // Down near the bottom: closed, to its title bar.
-    drag(summary, H / 2, H - 20);
+    press(document.body);
     expect(details.open).toBe(false);
-    // Up from closed opens it again.
-    drag(summary, H - 30, H / 2);
-    expect(details.open).toBe(true);
   });
 
-  test('a tap on the title bar still opens and closes it', () => {
+  test('a tap on the title bar opens and closes it', () => {
     const p = tall();
     const details = q<HTMLDetailsElement>(p.root, '.rg-panel');
     q(p.root, '.rg-panel>summary').click();
@@ -85,17 +58,12 @@ describe('sheet', () => {
     expect(p.root.querySelector('.rg-fixed')).toBeNull();
   });
 
-  test('on a wide screen the title bar is not dragged', async () => {
+  test('on a wide screen a press outside leaves it open', async () => {
     await page.viewport(1280, 800);
     await frames(2);
     const p = tall();
-    const details = q<HTMLDetailsElement>(p.root, '.rg-panel');
-    const before = p.host.getBoundingClientRect().height;
-    drag(q(p.root, '.rg-panel>summary'), 100, 400);
-    // Only the click came through: it toggles the panel, as before.
-    expect(details.open).toBe(false);
-    expect(p.host.style.getPropertyValue('--rg-sheet')).toBe('');
-    expect(before).toBeGreaterThan(0);
+    press(document.body);
+    expect(q<HTMLDetailsElement>(p.root, '.rg-panel').open).toBe(true);
   });
 });
 

@@ -40,61 +40,16 @@ export function emit(listeners: Set<FinishListener>, value: unknown, path: strin
   }
 }
 
-// Sheet heights, as shares of the window: half, and full less a strip at the top.
-const HALF = '50dvh';
-const FULL = 'calc(100dvh - 48px)';
-
-/**
- * On a narrow screen, lets the floating panel's title bar be dragged: up to open it and make the
- * sheet taller, down to make it shorter or close it. On release it snaps to closed, half or
- * full height. A tap still opens and closes it.
- */
+/** On a narrow screen, a press outside the floating panel closes it. */
 function sheet(host: HTMLElement, details: HTMLDetailsElement, signal: AbortSignal): void {
-  const summary = details.firstElementChild as HTMLElement;
   const narrow = matchMedia('(max-width:600px)');
-  let pointer = -1;
-  let startY = 0;
-  let startH = 0;
-  let moved = false;
-  const on = <E extends Event>(type: string, fn: (e: E) => void): void =>
-    summary.addEventListener(type, fn as EventListener, { signal });
-  on<PointerEvent>('pointerdown', (e) => {
-    if (!narrow.matches || e.button) return;
-    pointer = e.pointerId;
-    startY = e.clientY;
-    startH = details.open ? host.offsetHeight : 0;
-    moved = false;
-  });
-  on<PointerEvent>('pointermove', (e) => {
-    if (e.pointerId !== pointer) return;
-    const dy = startY - e.clientY;
-    if (!moved && Math.abs(dy) < 6) return;
-    if (!moved) {
-      try {
-        summary.setPointerCapture(pointer);
-      } catch {
-        // Synthetic or already released pointers cannot be captured.
-      }
-    }
-    moved = true;
-    details.open = true;
-    host.style.setProperty('--rg-sheet', `${Math.max(startH + dy, summary.offsetHeight)}px`);
-  });
-  const end = (e: PointerEvent): void => {
-    if (e.pointerId !== pointer) return;
-    pointer = -1;
-    if (!moved) return;
-    const share = host.offsetHeight / innerHeight;
-    details.open = share > 0.25;
-    host.style.setProperty('--rg-sheet', share > 0.75 ? FULL : HALF);
-  };
-  on('pointerup', end);
-  on('pointercancel', end);
-  // A drag ends in a click on the title bar, which would open or close the panel again.
-  on<MouseEvent>('click', (e) => {
-    if (moved) e.preventDefault();
-    moved = false;
-  });
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (narrow.matches && !e.composedPath().includes(host)) details.open = false;
+    },
+    { capture: true, signal },
+  );
 }
 
 /** Creates a panel in its own shadow root. */
