@@ -9,6 +9,13 @@ const H = 700;
 const press = (target: EventTarget): boolean =>
   target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
 
+// The tests' own window is wide (1280px).
+test('on a wide screen there is no veil', () => {
+  const p = makePanel();
+  expect(getComputedStyle(q(p.root, '.rg-veil')).display).toBe('none');
+  expect(document.elementFromPoint(100, 400)).not.toBe(p.host);
+});
+
 describe('sheet', () => {
   // Set once: WebKit's test frame can miss a resize back to narrow between tests.
   beforeAll(async () => {
@@ -32,13 +39,30 @@ describe('sheet', () => {
     expect(getComputedStyle(p.host).overscrollBehaviorY).toBe('none');
   });
 
-  test('a press outside closes it, a press inside does not', () => {
+  test('a press above the open sheet closes it and never reaches the page', async () => {
     const p = tall();
+    await frames(1);
     const details = q<HTMLDetailsElement>(p.root, '.rg-panel');
-    press(q(p.root, 'input'));
-    expect(details.open).toBe(true);
-    press(document.body);
-    expect(details.open).toBe(false);
+    const seen: string[] = [];
+    const log = (e: Event): number => seen.push(e.type);
+    for (const t of ['pointerdown', 'click']) window.addEventListener(t, log);
+    try {
+      // The veil covers the window above the sheet.
+      expect(document.elementFromPoint(W / 2, 40)).toBe(p.host);
+      const veil = p.root.elementFromPoint(W / 2, 40) as HTMLElement;
+      expect(veil.className).toBe('rg-veil');
+      press(q(p.root, 'input'));
+      expect(details.open).toBe(true);
+      press(veil);
+      veil.click();
+      expect(details.open).toBe(false);
+      expect(seen).toEqual(['pointerdown']);
+      // Closed, the page above it is reachable again.
+      await frames(1);
+      expect(document.elementFromPoint(W / 2, 40)).not.toBe(p.host);
+    } finally {
+      for (const t of ['pointerdown', 'click']) window.removeEventListener(t, log);
+    }
   });
 
   test('a tap on the title bar opens and closes it', () => {
@@ -56,14 +80,6 @@ describe('sheet', () => {
     const p = makePanel({ container: box });
     expect(getComputedStyle(p.host).position).toBe('static');
     expect(p.root.querySelector('.rg-fixed')).toBeNull();
-  });
-
-  test('on a wide screen a press outside leaves it open', async () => {
-    await page.viewport(1280, 800);
-    await frames(2);
-    const p = tall();
-    press(document.body);
-    expect(q<HTMLDetailsElement>(p.root, '.rg-panel').open).toBe(true);
   });
 });
 

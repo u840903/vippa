@@ -40,16 +40,33 @@ export function emit(listeners: Set<FinishListener>, value: unknown, path: strin
   }
 }
 
-/** On a narrow screen, a press outside the floating panel closes it. */
-function sheet(host: HTMLElement, details: HTMLDetailsElement, signal: AbortSignal): void {
-  const narrow = matchMedia('(max-width:600px)');
-  document.addEventListener(
+/**
+ * On a narrow screen an open sheet lies over a veil that fills the window above it. A press on
+ * the veil closes the sheet, and none of the press reaches the page, so the piece underneath
+ * never sees the tap that closed the panel.
+ */
+function sheet(root: ShadowRoot, details: HTMLDetailsElement, signal: AbortSignal): void {
+  const veil = document.createElement('div');
+  veil.className = 'rg-veil';
+  for (const type of [
     'pointerdown',
-    (e) => {
-      if (narrow.matches && !e.composedPath().includes(host)) details.open = false;
-    },
-    { capture: true, signal },
-  );
+    'pointerup',
+    'mousedown',
+    'mouseup',
+    'click',
+    'touchstart',
+    'touchend',
+  ]) {
+    veil.addEventListener(
+      type,
+      (e) => {
+        e.stopPropagation();
+        if (type === 'pointerdown') details.open = false;
+      },
+      { signal },
+    );
+  }
+  root.prepend(veil);
 }
 
 /** Creates a panel in its own shadow root. */
@@ -73,7 +90,7 @@ export function panel(options: PanelOptions = {}): Panel {
   if (!options.container) {
     host.className = 'rg-host';
     details.classList.add('rg-fixed');
-    sheet(host, details, signal);
+    sheet(root, details, signal);
   }
   if (options.width !== undefined) host.style.setProperty('--vippa-width', `${options.width}px`);
   const lw = options.labelWidth;
