@@ -154,6 +154,9 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
   // Every journey compiles now, so a mistake shows when the page loads.
   for (const [name, j] of Object.entries(journeys)) {
     compile(name, j, scenes, paths, (path) => entry(path).start, allowed);
+    if (j.speed !== undefined && !(j.speed > 0)) fail(`journey ${name} has a speed of ${j.speed}`);
+    if ((j.speed ?? 1) !== 1 && j.sounds?.length)
+      fail(`journey ${name} has a speed and sounds: its audio can't play faster`);
     for (const s of j.sounds ?? []) {
       if (!Object.hasOwn(sounds, s.sound))
         fail(`journey ${name} plays ${s.sound}, which no sound has`);
@@ -161,6 +164,7 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
   }
 
   let run: Run | null = null;
+  const speedOf = (name: string): number => journeys[name]?.speed ?? 1;
   const heads = new Map<string, Head>();
   const voices = new Map<string, Voice>();
   /** The audio clock: every sound shares one device. */
@@ -473,10 +477,15 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
       now += s;
       const r = run;
       if (r && !r.ended && r.playing && !r.waiting) {
-        r.t += s;
+        r.t += s * speedOf(r.name);
         if (r.t >= r.c.seconds) {
-          r.t = r.c.seconds;
-          settle(r, (path) => r.c.value(path, r.c.seconds));
+          if (journeys[r.name]?.loop && r.c.seconds > 0) {
+            r.t %= r.c.seconds;
+            r.enter = 0;
+          } else {
+            r.t = r.c.seconds;
+            settle(r, (path) => r.c.value(path, r.c.seconds));
+          }
         }
       }
       const held = r !== null && !r.ended && !r.playing;
@@ -603,6 +612,10 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
     },
     get journey() {
       return run?.name ?? null;
+    },
+    get speed() {
+      const name = run?.name ?? Object.keys(journeys)[0];
+      return name === undefined ? 1 : speedOf(name);
     },
     get playing() {
       return run !== null && !run.ended && run.playing;

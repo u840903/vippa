@@ -53,6 +53,13 @@ export interface Journey {
   fade?: Fade;
   /** Number paths that jump when a keyframe reaches them instead of fading, such as a count. */
   cut?: string[];
+  /** Starts over at its end instead of ending, without the fade-in. Default false. */
+  loop?: boolean;
+  /**
+   * How fast it plays: 100 runs a 24-hour journey in 14.4 minutes. Default 1. Not with `sounds`,
+   * whose audio plays at its own speed.
+   */
+  speed?: number;
 }
 
 /** What a modifier follows in its sound, each 0–1. */
@@ -179,6 +186,8 @@ export interface Live {
   mix(options: { seconds: number; sampleRate?: number }): Promise<AudioBuffer>;
   /** The journey playing or paused, or the last one played. */
   readonly journey: string | null;
+  /** How fast the journey plays: its `speed`, or 1. */
+  readonly speed: number;
   readonly playing: boolean;
   dispose(): void;
 }
