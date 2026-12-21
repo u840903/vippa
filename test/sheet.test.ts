@@ -45,7 +45,7 @@ describe('sheet', () => {
     const r = p.host.getBoundingClientRect();
     expect([r.left, r.width, r.bottom]).toEqual([0, W, H]);
     expect(r.height).toBeCloseTo(H / 2, 0);
-    expect(getComputedStyle(p.host).overscrollBehaviorY).toBe('contain');
+    expect(getComputedStyle(p.host).overscrollBehaviorY).toBe('none');
   });
 
   test('dragging the title bar resizes it and snaps to closed, half or full on release', async () => {
