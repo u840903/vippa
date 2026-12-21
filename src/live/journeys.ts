@@ -21,9 +21,12 @@ const CSS = `/*rg:journeys*/.rg-tl{display:flex;align-items:center;gap:8px;paddi
 
 const PLAY = 'M8 5.5v13l11-6.5z';
 const PAUSE = 'M7 5h3.5v14H7zm6.5 0H17v14h-3.5z';
-/** 75 s → `01:15`. */
+const two = (n: number): string => String(Math.floor(n)).padStart(2, '0');
+/** 75 s → `01:15`; from an hour on, 5400 s → `1:30:00`. */
 export const mmss = (s: number): string =>
-  `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  s >= 3600
+    ? `${Math.floor(s / 3600)}:${two((s / 60) % 60)}:${two(s % 60)}`
+    : `${two(s / 60)}:${two(s % 60)}`;
 /** Sets a text node's text only when it changes: every write is a DOM mutation. */
 const write = (node: Text, s: string): void => {
   if (node.data !== s) node.data = s;

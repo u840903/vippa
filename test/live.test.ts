@@ -315,6 +315,56 @@ describe('journeys', () => {
   });
 });
 
+describe('loop and speed', () => {
+  test('a looping journey starts over at its end, without the fade-in, and stays playing', async () => {
+    const { p, params } = setup();
+    const l = live(p, { journeys: { Ramp: { ...RAMP, enter: 1, loop: true } } });
+    await l.play('Ramp');
+    l.frame(1.5);
+    const f = l.frame(1); // 2.5 → 0.5 into the next pass
+    expect(f.time).toBeCloseTo(0.5, 5);
+    expect(l.playing).toBe(true);
+    expect(f.of(params).twist).toBeCloseTo(10 * (0.25 * 0.25 * (3 - 2 * 0.25)), 5); // no fade-in
+  });
+
+  test('a journey plays at its speed, and live().speed gives it', async () => {
+    const { p } = setup();
+    const l = live(p, {
+      journeys: {
+        Day: { seconds: 1000, speed: 100, keyframes: [{ at: 0, values: { 'Field/twist': 0 } }] },
+        Ramp: RAMP,
+      },
+    });
+    expect(l.speed).toBe(100); // the first journey, before any plays
+    await l.play('Day');
+    expect(l.frame(2).time).toBeCloseTo(200, 5);
+    await l.play('Ramp');
+    expect(l.speed).toBe(1);
+    expect(l.frame(0.5).time).toBeCloseTo(0.5, 5);
+  });
+
+  test('a speed with sounds, or a speed of 0, fail when the page loads', () => {
+    const { p } = setup();
+    const { s } = fake();
+    expect(() =>
+      live(p, {
+        sounds: { Hum: s },
+        journeys: { J: { seconds: 2, speed: 2, sounds: [{ sound: 'Hum' }], keyframes: [] } },
+      }),
+    ).toThrow('a speed and sounds');
+    expect(() =>
+      live(setup().p, { journeys: { J: { seconds: 2, speed: 0, keyframes: [] } } }),
+    ).toThrow('a speed of 0');
+  });
+
+  test('a journey of an hour or more shows hours in its times', () => {
+    const { p } = setup();
+    live(p, { journeys: { Day: { seconds: 86400, keyframes: [] } } });
+    const spans = [...p.root.querySelectorAll('.rg-tl span')].map((x) => x.textContent);
+    expect(spans).toEqual(['00:00', '24:00:00']);
+  });
+});
+
 describe('sounds', () => {
   const pushTwist = (m: Partial<Modifier> = {}): Modifier => ({
     target: 'Field/twist',

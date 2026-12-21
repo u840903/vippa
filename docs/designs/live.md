@@ -140,9 +140,8 @@ The Technical Plan describes how.
 *   **Fitting creation 062.** 062 adapts to the model, or keeps its own code.
     Liv's lines, her ribbon echo and her syllable ripple are 062's business.
 *   **More than one journey at a time,** and queues of journeys.
-*   **Looping journeys and exit transitions.** Anything that repeats is a scene
-    whose motion comes from the piece's code. Only the incoming journey owns a
-    transition.
+*   **Exit transitions.** Only the incoming journey owns a transition. (Looping
+    journeys were a non-goal too, until D58.)
 *   **A journey changing a sound's modifiers.** Different reactions are
     different named sounds.
 *   **Building or rewiring in the panel** (D53). There are no buttons to add
