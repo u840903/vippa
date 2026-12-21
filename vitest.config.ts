@@ -20,6 +20,8 @@ export default defineConfig({
       enabled: true,
       provider: playwright(),
       headless: true,
+      // A desktop window: below 600px wide a floating panel is a sheet (test/sheet.test.ts).
+      viewport: { width: 1280, height: 800 },
       instances: [
         // WebGPU, for the Performance section's real-device test; headless Chromium needs the flag.
         {

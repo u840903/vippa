@@ -185,7 +185,9 @@ describe('fps', () => {
     await wait(600);
     expect(barOf(m.element, 'CPU').hidden).toBe(true);
     expect(barOf(m.element, 'GPU').hidden).toBe(true);
-    expect(m.element.querySelector('small')).toBeNull();
+    // No compute/render legend; the only note is a tapped bar's details, hidden until a tap.
+    expect(m.element.textContent).not.toContain('compute');
+    expect(q(m.element, 'small').hidden).toBe(true);
   });
 
   test('begin() and end() show the average CPU time per frame against the budget', async () => {

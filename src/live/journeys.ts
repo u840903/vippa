@@ -9,7 +9,7 @@ import type { Journey } from './types.js';
 // as the Scenes section draws its scenes. Nothing moves when a journey is picked.
 const CSS = `/*rg:journeys*/.rg-tl{display:flex;align-items:center;gap:8px;padding:2px 10px 4px}
 .rg-tl>button{flex:none;display:grid;place-items:center;width:22px;height:22px;margin-right:-5px;padding:0;border:0;border-radius:6px;background:none;color:var(--fg);cursor:pointer;transition:background .15s}
-.rg-tl>button:hover{background:var(--f)}
+@media (hover:hover){.rg-tl>button:hover{background:var(--f)}}
 .rg-tl>button:focus-visible{outline:1px solid var(--a);outline-offset:-1px}
 .rg-tl>button svg{width:12px;height:12px;fill:currentColor}
 .rg-tl input{flex:1;min-width:0;height:12px;margin:0;appearance:none;background:none;cursor:pointer}

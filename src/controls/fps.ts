@@ -14,6 +14,7 @@ const CSS = `/*rg:fps*/.rg-fps{flex-direction:column;align-items:stretch;gap:6px
 .rg-bar b{position:absolute;top:0;bottom:0;width:2px;translate:-50%;background:var(--bg)}
 .rg-fps i{background:var(--a)}
 .rg-fps i.rg-c{opacity:.45}
+.rg-fps small{font-size:10px;color:var(--mu)}
 .rg-bars output{min-width:4.5em;text-align:right;font-variant-numeric:tabular-nums}
 .rg-bars output.rg-over{color:var(--vippa-warn,#ff6b5e)}
 `;
@@ -186,7 +187,24 @@ export function fps(
   // wasm memory too (the lighter part), which the heap doesn't count. Neither WebGPU nor WebGL
   // tells GPU memory.
   const memBar = bar('MEM', 2);
-  widget.append(canvas, bars);
+  // A tapped bar's details (its tooltip, which touch screens don't show), until it's tapped again.
+  const info = el('small');
+  const infoText = document.createTextNode('');
+  info.append(infoText);
+  info.hidden = true;
+  let tapped: HTMLElement | null = null;
+  const explain = (): void => {
+    const text = tapped?.title ?? '';
+    if (infoText.data !== text) infoText.data = text;
+    hide(info, !text);
+  };
+  // On the section's own element, so it goes with it.
+  bars.addEventListener('click', (e) => {
+    const line = (e.target as Element).closest<HTMLElement>('.rg-bars>div');
+    tapped = line === tapped ? null : line;
+    explain();
+  });
+  widget.append(canvas, bars, info);
   row.append(widget);
 
   const gl = options.gl;
@@ -383,6 +401,7 @@ export function fps(
       if (fill) fill.style.width = share(part / full);
     }
     b.line.title = title;
+    if (b.line === tapped) explain();
   };
   // A time per frame, marked when it doesn't fit the budget.
   const time = (b: ReturnType<typeof bar>, parts: number[], title?: string): void => {
