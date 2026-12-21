@@ -24,11 +24,12 @@ export function adopt(root: ShadowRoot, id: string, cssText: string): void {
 // rounds its corners like the panel's (two crossed rectangles plus a circle in each corner, all in
 // the content box) and keeps the scrollbar strip, so rows scrolling past the pinned header or the
 // bottom edge never show in the corners. On a narrow screen it is a sheet along the bottom
-// instead, as tall as --rg-sheet (set by dragging its title bar).
+// instead, half the window tall, with a veil over the rest of the window while it is open.
 // On a touch screen the whole panel is zoomed, so text is 16px (Safari zooms the page into
 // smaller inputs) and targets grow.
 export const BASE_CSS: string = `:host{all:initial;display:block;--r:var(--vippa-radius,12px)}
-:host(.rg-host){position:fixed;top:16px;right:6px;z-index:2147483000;box-sizing:border-box;max-height:calc(100dvh - 32px);padding-right:10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;mask:linear-gradient(#000 0 0) 50%/calc(100% - calc(2*var(--r))) 100% no-repeat content-box,linear-gradient(#000 0 0) 50%/100% calc(100% - calc(2*var(--r))) no-repeat content-box,radial-gradient(closest-side,#000 97%,#0000) 0 0/calc(2*var(--r)) calc(2*var(--r)) no-repeat content-box,radial-gradient(closest-side,#000 97%,#0000) 100% 0/calc(2*var(--r)) calc(2*var(--r)) no-repeat content-box,radial-gradient(closest-side,#000 97%,#0000) 0 100%/calc(2*var(--r)) calc(2*var(--r)) no-repeat content-box,radial-gradient(closest-side,#000 97%,#0000) 100% 100%/calc(2*var(--r)) calc(2*var(--r)) no-repeat content-box,linear-gradient(#000 0 0) 100% 0/10px 100% no-repeat border-box}
+.rg-veil{display:none}
+:host(.rg-host){position:fixed;top:16px;right:6px;z-index:2147483000;box-sizing:border-box;max-height:calc(100dvh - 32px);padding-right:10px;overflow:auto;overscroll-behavior:none;scrollbar-width:thin;mask:linear-gradient(#000 0 0) 50%/calc(100% - calc(2*var(--r))) 100% no-repeat content-box,linear-gradient(#000 0 0) 50%/100% calc(100% - calc(2*var(--r))) no-repeat content-box,radial-gradient(closest-side,#000 97%,#0000) 0 0/calc(2*var(--r)) calc(2*var(--r)) no-repeat content-box,radial-gradient(closest-side,#000 97%,#0000) 100% 0/calc(2*var(--r)) calc(2*var(--r)) no-repeat content-box,radial-gradient(closest-side,#000 97%,#0000) 0 100%/calc(2*var(--r)) calc(2*var(--r)) no-repeat content-box,radial-gradient(closest-side,#000 97%,#0000) 100% 100%/calc(2*var(--r)) calc(2*var(--r)) no-repeat content-box,linear-gradient(#000 0 0) 100% 0/10px 100% no-repeat border-box}
 [hidden]{display:none!important}
 .rg-panel{all:initial;color-scheme:var(--vippa-scheme,dark);--bg:var(--vippa-bg,light-dark(#fff,#1c1c1e));--fg:var(--vippa-fg,light-dark(#1c1c1e,#f2f2f2));--mu:var(--vippa-muted,light-dark(#6e6e73,#98989d));--a:var(--vippa-accent,light-dark(#3f3f46,#d4d4d8));--f:var(--vippa-input-bg,light-dark(#f2f2f4,#ffffff0d));--l:var(--vippa-border,light-dark(#e5e5ea,#ffffff1a));--hh:36px;--in:var(--vippa-inset,light-dark(#0000000d,#00000040));--h:var(--vippa-row-height,24px);--hd:linear-gradient(var(--vippa-header-bg,light-dark(#00000008,#ffffff0a)) 0 0),var(--bg);display:block;box-sizing:border-box;width:var(--vippa-width,260px);font:400 11.5px/1.3 var(--vippa-font,system-ui,sans-serif);color:var(--fg);background:var(--bg);border-radius:var(--r);box-shadow:0 8px 16px -8px #0007,0 0 0 1px #0000000f;-webkit-font-smoothing:antialiased;overflow:clip}
 summary{display:flex;align-items:center;gap:2px;cursor:pointer;list-style:none;padding:0 12px;height:32px;user-select:none;font-size:12px;font-weight:500}
@@ -57,10 +58,9 @@ input[type=range]{border-radius:5px}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:10px;height:10px;margin-top:-4px;border:2px solid var(--fg);border-radius:50%;box-sizing:border-box;background:var(--rg-thumb,var(--a))}
 input[type=range]::-moz-range-thumb{width:10px;height:10px;border:2px solid var(--fg);border-radius:50%;box-sizing:border-box;background:var(--rg-thumb,var(--a))}
 canvas{border-radius:5px}
-@media (max-width:600px){:host(.rg-host){inset:auto 0 0;max-height:var(--rg-sheet,50dvh);padding:0;mask:none}
+@media (max-width:600px){:host(.rg-host){inset:auto 0 0;max-height:50dvh;padding:0;mask:none}
 .rg-fixed{width:auto;border-radius:var(--r) var(--r) 0 0;padding-bottom:env(safe-area-inset-bottom)}
-.rg-fixed>summary{touch-action:none}
-.rg-fixed>summary::before{content:"";position:absolute;top:4px;left:calc(50% - 18px);width:36px;height:4px;border-radius:2px;background:var(--l)}}
+.rg-veil:has(+[open]){display:block;position:fixed;inset:0}}
 @media (pointer:coarse){.rg-panel{zoom:1.4}
 .rg-panel input[type=range]{height:22px}
 .rg-panel input[type=range]::-webkit-slider-thumb{width:16px;height:16px;margin-top:-7px}
