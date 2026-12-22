@@ -47,7 +47,7 @@ pnpm add vippa
 
 | Function | Binds to | Notes |
 | :--- | :--- | :--- |
-| `number(parent, obj, key, { min?, max?, step?, label?, unit? })` | `number` | A slider plus a number box you type into when both `min` and `max` are given; otherwise a box you can drag sideways (Shift ×10, Alt ×0.1) or type into. `unit` is shown after the value, such as `'px'` or `'%'`; typing it is optional. `compact` shows 49000 as `49k` and 1200000 as `1.2M`, and reads `30000`, `30k` and `0.03M` alike |
+| `number(parent, obj, key, { min?, max?, step?, label?, unit?, compact?, format?, parse? })` | `number` | A slider plus a number box you type into when both `min` and `max` are given; otherwise a box you can drag sideways (Shift ×10, Alt ×0.1) or type into. `unit` is shown after the value, such as `'px'` or `'%'`; typing it is optional. `compact` shows 49000 as `49k` and 1200000 as `1.2M`, and reads `30000`, `30k` and `0.03M` alike. `format` and `parse` show and read the box's text your own way, such as `21:37` for 21.61 hours; the value stays a number |
 | `text(parent, obj, key, { label?, multiline? })` | `string` | `multiline` gives a textarea |
 | `checkbox(parent, obj, key, { label? })` | `boolean` | |
 | `button(parent, obj, key, { label?, shortcut? })` | function | Called with `obj` as `this`; disabled while a returned promise is pending. `shortcut` is a key that clicks it from anywhere on the page, except while typing in a field, and is shown on the button |
