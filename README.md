@@ -53,6 +53,7 @@ pnpm add vippa
 | `button(parent, obj, key, { label?, shortcut? })` | function | Called with `obj` as `this`; disabled while a returned promise is pending. `shortcut` is a key that clicks it from anywhere on the page, except while typing in a field, and is shown on the button |
 | `select(parent, obj, key, { options, label? })` | any | `options` is an array, or a record of label to value |
 | `note(parent, text)` | nothing | A line of muted text, such as a hint about keys; line breaks are kept |
+| `readout(parent, obj, key, { label?, format? })` | any | The value as text at the right of its row, read-only, for data the piece works out, such as a date or a position. Numbers keep up to three decimals; `format` gives your own text. Call `listen()` to follow it. `persist`, Copy and Reset leave it out |
 | `color(parent, obj, key, { spaces?, label? })` | color | From `vippa/color`; see below |
 
 `note` returns `{ element, set(text), dispose() }`. It holds no value, so `persist` and `changes` skip it, and `search` hides it while a search is typed.

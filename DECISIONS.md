@@ -414,3 +414,10 @@ entries first.
 - **Choice:** two optional fields on a journey. `loop: true` starts it over at its end instead of ending; the fade-in plays only on the first pass. `speed` (default 1) is how fast it plays, fixed in code; `live().speed` reads it. A `speed` other than 1 with `sounds` fails at load, since audio can't play faster, and so does a speed of 0 or below. The bar's times show hours from an hour on (`24:00:00`, not `1440:00`). The bar keeps its one row: elapsed, scrub bar, length, play.
 - **Source:** owner. A loop button and a speed picker on the bar were built and dropped: the owner wanted the bar to stay one quiet row, with loop and speed part of the journey.
 - **Trade-off:** `live()` is 8,407 B gzip over a panel (guideline 8,704). A piece can't change a journey's speed or looping while it plays; a second journey with other settings does that. A looping journey's last keyframe meets its first with a cut unless the piece makes them match.
+
+## D59: A read-only row for data: `readout`
+
+- **Question:** Creation 001 sky showed the date, place, and the sun and moon's heights as one `note()` of free text, which reads as a paragraph. The owner wants a structured way of showing data.
+- **Choice:** `readout(parent, obj, key, { label?, format? })`, a control like the others, bound to `obj[key]`: a row with the label at the left and the value as text at the right, in an `<output>`. The row keeps the controls' height and text. (A dotted leader, shorter rows in smaller text, hairlines, and a filled or outlined box around the readouts were tried; the owner kept the plain row.) Numbers keep up to three decimals; `format` turns the value into text. It is compared as text, so `listen()` touches the DOM only when the text changes. It holds no value of its own: `persist`, `values`, `changes`, Copy and Reset leave it out, and a journey or scene can't drive it.
+- **Source:** owner (a structured way to show data); a bound control over a key/value table, to match the rest of the API.
+- **Trade-off:** one row per value, each with its own key on an object the piece keeps up to date. Long text is cut with "…" and shown whole on hover.

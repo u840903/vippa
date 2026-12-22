@@ -5,6 +5,7 @@ export { folder } from './controls/folder.js';
 export { type FpsMonitor, fps, type GpuPhase } from './controls/fps.js';
 export { type Note, note } from './controls/note.js';
 export { number } from './controls/number.js';
+export { readout } from './controls/readout.js';
 export { type Search, search } from './controls/search.js';
 export { select } from './controls/select.js';
 export {

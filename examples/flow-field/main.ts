@@ -28,6 +28,7 @@ import {
   number,
   panel,
   persist,
+  readout,
   search,
   select,
   text,
@@ -163,6 +164,10 @@ const general = folder(p, 'General', { open: false, icon: icon(Settings) });
 number(general, state, 'particles', { min: 1000, max: MAX, step: 1000, compact: true });
 number(general, state, 'speed', { min: 0, max: 5, step: 0.01 });
 checkbox(general, state, 'paused').listen(); // Space toggles it too
+// What the frame draws, read-only: a journey or a sound can move it away from the sliders.
+const drawn = { particles: 0, time: 0 };
+readout(general, drawn, 'particles', { label: 'drawing' }).listen();
+readout(general, drawn, 'time', { format: (s) => `${s.toFixed(1)} s` }).listen();
 
 const field = folder(p, 'Field', { open: false, icon: icon(Wind) });
 select(field, state, 'shape', { options: SHAPE_NAMES });
@@ -671,6 +676,8 @@ function draw(device: GPUDevice): void {
     const w = canvas.width;
     const h = canvas.height;
     const count = Math.min(v.particles, MAX);
+    drawn.particles = count;
+    drawn.time = time;
 
     // 1. Step every shown particle into the other state buffer.
     stepF.set(phases, 0);
