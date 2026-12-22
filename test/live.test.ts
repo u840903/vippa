@@ -632,3 +632,71 @@ describe('Copy', () => {
     );
   });
 });
+
+describe('review fixes', () => {
+  test('stopping a sound leaves one whose name starts the same alone', () => {
+    const { p } = setup();
+    const kick = fake();
+    const kick2 = fake();
+    for (const f of [kick, kick2]) f.s.clock = () => 0; // a running clock, so voices start
+    const l = live(p, { sounds: { kick: kick.s, kick2: kick2.s } });
+    l.sound('kick', true);
+    l.sound('kick2', true);
+    l.frame(0.1);
+    l.sound('kick', false);
+    l.frame(0.1);
+    expect(kick.calls.stops).toBe(1);
+    expect(kick2.calls.stops).toBe(0);
+    expect(kick2.calls.plays).toHaveLength(1);
+  });
+
+  test('of() gives a nested object its journey values too', async () => {
+    const p = makePanel();
+    const params = { field: { twist: 1 } };
+    number(folder(p, 'Field'), params.field, 'twist', { min: 0, max: 10 });
+    const l = live(p, { journeys: { Ramp: RAMP } });
+    await l.play('Ramp');
+    const v = l.frame(1).of(params);
+    expect(v.field.twist).toBeCloseTo(5, 5);
+    expect(params.field.twist).toBe(1);
+  });
+
+  test('seeking before any journey cues the first one', () => {
+    const { p } = setup();
+    const l = live(p, { journeys: { Ramp: RAMP } });
+    l.seek(1);
+    expect(l.journey).toBe('Ramp');
+    expect(l.frame(0).time).toBeCloseTo(1, 5);
+  });
+
+  test('at() on an ended journey gives its values, not the settled ones', async () => {
+    const { p, params } = setup();
+    const l = live(p, { journeys: { Ramp: RAMP } });
+    await l.play('Ramp');
+    l.frame(3); // past its end: settled at twist 10
+    expect(l.at(1).of(params).twist).toBeCloseTo(5, 5);
+  });
+
+  test("a journey whose sounds don't load waits, paused, instead of playing silent", async () => {
+    const { p } = setup();
+    const broken = fake();
+    broken.s.load = () => Promise.reject(new Error('404'));
+    const l = live(p, {
+      sounds: { Gone: broken.s },
+      journeys: { J: { seconds: 2, sounds: [{ sound: 'Gone' }], keyframes: [] } },
+    });
+    await expect(l.play('J')).rejects.toThrow('404');
+    expect(l.playing).toBe(false);
+    expect(l.frame(1).time).toBe(0);
+  });
+
+  test('after dispose, Reset goes back to the start, not the chosen scene', () => {
+    const { p, params } = setup();
+    const l = live(p, { scenes: { Wild: { values: { 'Field/twist': 10 } } } });
+    q<HTMLButtonElement>(p.root, '.rg-scene').click();
+    expect(params.twist).toBe(10);
+    l.dispose();
+    reset(p);
+    expect(params.twist).toBe(1);
+  });
+});

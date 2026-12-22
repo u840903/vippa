@@ -161,7 +161,11 @@ export interface Frame {
 }
 
 export interface Live {
-  /** Advances time and combines the layers. `dt` defaults to the time since the previous frame. */
+  /**
+   * Advances time and combines the layers. `dt` defaults to the time since the previous frame.
+   * While a sound plays, time follows the audio clock, so `dt` is corrected toward it; for a
+   * fixed-step render, use `at(t)`.
+   */
   frame(dt?: number): Frame;
   /** The frame at `t` seconds of the cued journey, for a render: no audio clock, no fade-in. */
   at(t: number): Frame;

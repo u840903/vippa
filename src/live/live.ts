@@ -239,17 +239,26 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
   let now = 0;
   const frame: Frame = {
     of<T extends object>(obj: T): T {
-      let m = mirrors.get(obj);
-      if (!m) {
-        m = {};
-        mirrors.set(obj, m);
-      }
-      Object.assign(m, obj);
-      for (const [path, v] of out) {
-        const e = entry(path);
-        if (e.obj === obj) m[e.name] = v;
-      }
-      return m as T;
+      // The objects controls are bound to, so a nested one (params.field) is mirrored too.
+      const bound = new Set<object>();
+      for (const path of out.keys()) bound.add(entry(path).obj);
+      const mirror = (o: object): Record<string, unknown> => {
+        let m = mirrors.get(o);
+        if (!m) {
+          m = {};
+          mirrors.set(o, m);
+        }
+        Object.assign(m, o);
+        for (const [k, v] of Object.entries(o)) {
+          if (v && typeof v === 'object' && bound.has(v)) m[k] = mirror(v);
+        }
+        for (const [path, v] of out) {
+          const e = entry(path);
+          if (e.obj === o) m[e.name] = v;
+        }
+        return m;
+      };
+      return mirror(obj) as T;
     },
     changed,
     get time() {
@@ -364,9 +373,10 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
       v.gain(gain);
     }
   };
-  const stopVoices = (prefix: string): void => {
+  /** Fades out the voices whose key starts with `prefix`, or only the one keyed `exact`. */
+  const stopVoices = (prefix: string, exact = false): void => {
     for (const [key, v] of voices) {
-      if (key.startsWith(prefix)) {
+      if (exact ? key === prefix : key.startsWith(prefix)) {
         v.stop(FADE_OUT);
         voices.delete(key);
       }
@@ -439,7 +449,7 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
     // A sound playing on its own that the journey plays is the journey's now.
     for (const l of layers) {
       if (heads.delete(l.sound)) {
-        stopVoices(`f${l.sound}`);
+        stopVoices(`f${l.sound}`, true);
         sv.views.get(l.sound)?.playing(false);
       }
     }
@@ -500,8 +510,9 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
       return frame;
     },
     at(t) {
-      const r = run;
-      if (!r) return fail('at() needs a journey: call cue(name) first');
+      if (!run) return fail('at() needs a journey: call cue(name) first');
+      // An ended journey settled its values: cue it again, as seek() does.
+      const r = run.ended ? start(run.name, false) : run;
       r.t = Math.min(Math.max(0, t), r.c.seconds);
       return evaluate(true);
     },
@@ -526,6 +537,10 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
       r.waiting = true;
       try {
         await Promise.all(r.layers.map((l) => (sounds[l.sound] as Sound).load()));
+      } catch (error) {
+        // Its sounds didn't load: it waits, paused at its start, instead of playing silent.
+        if (run === r) handle.pause();
+        throw error;
       } finally {
         r.waiting = false;
       }
@@ -541,8 +556,12 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
     },
     seek(t) {
       let r = run;
-      if (!r) return;
-      if (r.ended) r = start(r.name, false);
+      // Before any journey, the bar shows the first one: seeking cues it, as play() would.
+      const first = Object.keys(journeys)[0];
+      if (!r) {
+        if (first === undefined) return;
+        r = start(first, false);
+      } else if (r.ended) r = start(r.name, false);
       r.t = Math.min(Math.max(0, t), r.c.seconds);
       r.trial.clear();
       stopVoices('j');
@@ -566,7 +585,7 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
         if (!h || h.since !== null) heads.set(name, { t: 0, since: null });
       } else if (h && h.since === null) {
         h.since = 0;
-        stopVoices(`f${name}`);
+        stopVoices(`f${name}`, true);
       }
       sv.views.get(name)?.playing(play);
     },

@@ -47,14 +47,14 @@ const lowHigh = () =>
 
 // short noise bursts over silence; a fixed generator, so the test sees the same noise each time
 const HITS = [0.5, 1, 1.5, 2.25];
-function clicks(): AudioBuffer {
+function clicks(hits: number[] = HITS): AudioBuffer {
   let seed = 1;
   const noise = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return (seed / 2 ** 32) * 2 - 1;
   };
   return buffer(3, (t) => {
-    const since = Math.min(...HITS.map((h) => (t >= h ? t - h : 9)));
+    const since = Math.min(...hits.map((h) => (t >= h ? t - h : 9)));
     return since < 0.03 ? noise() * Math.exp(-since * 100) : 0;
   });
 }
@@ -205,5 +205,33 @@ describe('sound()', () => {
     v.gain(0.5);
     v.stop(0.01);
     expect(s.clock() === null || typeof s.clock() === 'number').toBe(true);
+  });
+});
+
+describe('review fixes', () => {
+  test('a hit right at the start is an onset', async () => {
+    const hits = [0, 1, 2];
+    const track = await loadAudio(bufferSource(clicks(hits)));
+    expect(track.onsets.map((o) => Math.round(o.t))).toEqual(hits);
+  });
+
+  test('a picked file named with % or # keeps its name', async () => {
+    const bytes = wav(lowHigh());
+    expect((await loadAudio(fileSource(new File([bytes], '50% mix #2.wav')))).name).toBe(
+      '50% mix #2.wav',
+    );
+  });
+
+  test('a sound that failed to load loads on the next try', async () => {
+    let tries = 0;
+    const s = sound({
+      load: async () => {
+        if (tries++ === 0) throw new Error('offline');
+        return { buffer: lowHigh() };
+      },
+    });
+    await expect(s.load()).rejects.toThrow('offline');
+    await s.load();
+    expect(s.duration).toBeGreaterThan(0);
   });
 });

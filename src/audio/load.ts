@@ -1,6 +1,18 @@
 import { analyse, featuresAt } from './analyse.js';
 import type { AudioSource, Loaded, LoadOptions, Track } from './types.js';
 
+/** A file's own name, or the last part of a URL's path, decoded when it can be. */
+const nameOf = (input: string | URL | Blob | ArrayBuffer): string => {
+  if (input instanceof File) return input.name;
+  if (typeof input !== 'string' && !(input instanceof URL)) return '';
+  const last = String(input).split(/[?#]/)[0]?.split('/').filter(Boolean).at(-1) ?? '';
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last; // a stray % in the URL
+  }
+};
+
 /**
  * A source that decodes an audio file: a URL, a `Blob` (such as a picked `File`) or an
  * `ArrayBuffer`, in any format the browser decodes (mp3, wav, ogg, …).
@@ -21,16 +33,7 @@ export function fileSource(
         if (!response.ok) throw new Error(`vippa: ${input} answered ${response.status}`);
         bytes = await response.arrayBuffer();
       }
-      const fallback =
-        input instanceof File
-          ? input.name
-          : typeof input === 'string' || input instanceof URL
-            ? String(input)
-            : '';
-      return {
-        buffer: await context.decodeAudioData(bytes),
-        name: name ?? decodeURIComponent(fallback.split(/[/?#]/).filter(Boolean).at(-1) ?? ''),
-      };
+      return { buffer: await context.decodeAudioData(bytes), name: name ?? nameOf(input) };
     },
   };
 }

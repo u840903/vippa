@@ -170,10 +170,18 @@ export function sceneSection(
       },
       { signal: inner.signal },
     );
-    onFinishChange(panel, () => {
+    const stop = onFinishChange(panel, () => {
       if (!applying) refresh();
     });
-    const child: Child = { refresh, dispose() {} };
+    const child: Child = {
+      refresh,
+      // Gone with its section: edits stop updating the rows, and Reset goes back to where the
+      // controls started, not to the chosen scene.
+      dispose() {
+        stop();
+        for (const entry of walk(section).values()) entry.home = copy(entry.start);
+      },
+    };
     inner.children.add(child);
   }
   let saved: string | null = null;
