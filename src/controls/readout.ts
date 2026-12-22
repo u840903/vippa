@@ -4,11 +4,10 @@ import type { Container, Control } from '../core/types.js';
 
 const CSS = `/*rg:readout*/output{flex:1;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}`;
 
+const decimals = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 /** 3.14159 → `3.142`, 12000 → `12,000`; anything else as `String()` gives it. */
 const show = (value: unknown): string =>
-  typeof value === 'number'
-    ? value.toLocaleString('en', { maximumFractionDigits: 3 })
-    : String(value);
+  typeof value === 'number' ? decimals.format(value) : String(value);
 
 /**
  * Shows `obj[key]` in a row, read-only: a label and its value, for data the piece works out,
@@ -36,7 +35,7 @@ export function readout<T extends object, K extends keyof T>(
       const text = out.appendChild(new Text());
       return {
         // Compared as text, so a change below what's shown costs nothing.
-        snapshot: (value) => format(value),
+        snapshot: format,
         update(value) {
           const s = format(value);
           if (text.data !== s) text.data = out.title = s;
@@ -45,5 +44,6 @@ export function readout<T extends object, K extends keyof T>(
         isEditing: () => false,
       };
     },
+    { stateless: true },
   );
 }

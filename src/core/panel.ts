@@ -56,16 +56,15 @@ function sheet(root: ShadowRoot, details: HTMLDetailsElement, signal: AbortSigna
     'click',
     'touchstart',
     'touchend',
-  ]) {
-    veil.addEventListener(
-      type,
-      (e) => {
-        e.stopPropagation();
-        if (type === 'pointerdown') details.open = false;
-      },
-      { signal },
-    );
-  }
+  ])
+    veil.addEventListener(type, (e) => e.stopPropagation(), { signal });
+  veil.addEventListener(
+    'pointerdown',
+    () => {
+      details.open = false;
+    },
+    { signal },
+  );
   root.prepend(veil);
 }
 

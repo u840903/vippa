@@ -1,5 +1,5 @@
 import { folder } from '../controls/folder.js';
-import { accepts, copy, load, onFinishChange, walk } from '../controls/state.js';
+import { accepts, copy, load, onFinishChange, same, walk } from '../controls/state.js';
 import { report } from '../core/control.js';
 import { adopt } from '../core/styles.js';
 import type { Child, Entry, Folder, Panel } from '../core/types.js';
@@ -97,10 +97,10 @@ export function sceneSection(
     const current = entry.read();
     return current && typeof current === 'object' ? { ...current, ...(value as object) } : value;
   };
-  const same = (name: string, path: string, entry: Entry): boolean =>
-    Object.is(entry.snap(entry.read()), entry.snap(target(name, path, entry)));
+  const holds = (name: string, path: string, entry: Entry): boolean =>
+    same(entry, target(name, path, entry));
   const matching = (): string | undefined =>
-    names.find((name) => settable().every(([path, entry]) => same(name, path, entry)));
+    names.find((name) => settable().every(([path, entry]) => holds(name, path, entry)));
 
   const key = options.key;
   const storage = key ? (options.storage ?? localStorage) : null;

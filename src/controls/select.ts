@@ -1,3 +1,4 @@
+import type { RenderContext } from '../core/control.js';
 import { createControl } from '../core/control.js';
 import { adopt } from '../core/styles.js';
 import type { Container, Control } from '../core/types.js';
@@ -5,7 +6,22 @@ import type { Container, Control } from '../core/types.js';
 // The up-and-down arrow is four 4px tiles, each holding one diagonal stroke.
 const D = (deg: number): string =>
   `linear-gradient(${deg}deg,#0000 calc(50% - .7px),var(--mu) 0 calc(50% + .7px),#0000 0)`;
-export const SELECT_CSS: string = `/*rg:select*/select{appearance:none;cursor:pointer;padding-right:22px;background-image:${D(-45)},${D(45)},${D(45)},${D(-45)};background-size:4px 4px;background-repeat:no-repeat;background-position:right 12px top 5px,right 8px top 5px,right 12px bottom 5px,right 8px bottom 5px}`;
+const CSS = `/*rg:select*/select{appearance:none;cursor:pointer;padding-right:22px;background-image:${D(-45)},${D(45)},${D(45)},${D(-45)};background-size:4px 4px;background-repeat:no-repeat;background-position:right 12px top 5px,right 8px top 5px,right 12px bottom 5px,right 8px bottom 5px}`;
+
+/** A `<select>` in a control's widget, with one option per label; `pick` gets the index chosen. */
+export function selectWidget(
+  widget: HTMLElement,
+  ctx: Pick<RenderContext<unknown>, 'id' | 'root' | 'signal'>,
+  labels: readonly string[],
+  pick: (index: number) => void,
+): HTMLSelectElement {
+  adopt(ctx.root, 'select', CSS);
+  const el = widget.appendChild(document.createElement('select'));
+  el.id = ctx.id;
+  for (const label of labels) el.append(new Option(label));
+  el.addEventListener('change', () => pick(el.selectedIndex), { signal: ctx.signal });
+  return el;
+}
 
 /** A drop-down whose options come from an array (label `String(v)`) or a label-to-value record. */
 export function select<T extends object, K extends keyof T>(
@@ -25,22 +41,14 @@ export function select<T extends object, K extends keyof T>(
     'select',
     options.label ?? String(key),
     (widget, ctx) => {
-      adopt(ctx.root, 'select', SELECT_CSS);
-      const el = document.createElement('select');
-      el.id = ctx.id;
-      for (const [label] of entries) {
-        const option = document.createElement('option');
-        option.textContent = label;
-        el.append(option);
-      }
-      widget.append(el);
-      el.addEventListener(
-        'change',
-        () => {
-          const entry = entries[el.selectedIndex];
+      const el = selectWidget(
+        widget,
+        ctx,
+        entries.map(([label]) => label),
+        (i) => {
+          const entry = entries[i];
           if (entry) ctx.commit(entry[1], true);
         },
-        { signal: ctx.signal },
       );
       return {
         update(value) {

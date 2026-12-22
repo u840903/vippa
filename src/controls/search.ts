@@ -1,6 +1,6 @@
 import { adopt } from '../core/styles.js';
 import type { Child, ContainerInternals, Panel } from '../core/types.js';
-import { internals, names, sectionOf } from '../core/types.js';
+import { asides, internals, names, sectionOf } from '../core/types.js';
 
 const CSS = `/*rg:search*/.rg-fixed>.rg-search{position:sticky;top:var(--hh);z-index:1}
 .rg-search{position:relative;display:flex;padding:0 12px 10px;background:var(--hd)}
@@ -50,16 +50,12 @@ export function search(panel: Panel): Search {
   ): number => {
     let shown = 0;
     for (const row of sec.body.children as HTMLCollectionOf<HTMLElement>) {
-      if (row.classList.contains('rg-divider')) {
-        row.hidden = terms.length > 0;
-      } else if (row.classList.contains('rg-row')) {
-        const text = `${path} ${names.get(row) ?? ''}`.toLowerCase();
+      const name = names.get(row);
+      if (name !== undefined) {
+        const text = `${path} ${name}`.toLowerCase();
         row.hidden = !terms.every((t) => text.includes(t));
         if (!row.hidden) shown++;
-      } else if (row.classList.contains('rg-note')) {
-        // Notes describe the rows around them, so they step aside in a search.
-        row.hidden = terms.length > 0;
-      }
+      } else if (asides.has(row)) row.hidden = terms.length > 0;
     }
     for (const child of sec.children) {
       const sub = sectionOf(child);
@@ -80,7 +76,7 @@ export function search(panel: Panel): Search {
   };
 
   const filter = (typed = false): void => {
-    field.placeholder = `Search ${body.querySelectorAll('.rg-row:not(.rg-divider)').length} controls`;
+    field.placeholder = `Search ${[...body.querySelectorAll('.rg-row')].filter((e) => names.has(e)).length} controls`;
     const terms = field.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const shown = visit(section, '', terms, typed);
     if (typed && terms.length === 0) opened.clear();

@@ -1,4 +1,4 @@
-import { copy, hooks, load, walk } from '../controls/state.js';
+import { copy, hooks, load, same, walk } from '../controls/state.js';
 import { report } from '../core/control.js';
 import type { Entry, Panel } from '../core/types.js';
 import { internals } from '../core/types.js';
@@ -326,8 +326,7 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
         entry(path).drive(copy(pre(path)), r.playing ? undefined : tryOn(r, path));
       }
     }
-    if (!render)
-      jv?.show(run?.name ?? null, run !== null && run.playing && !run.ended, run?.t ?? 0);
+    if (!render) jv?.show(run?.name ?? null, !!(run?.playing && !run.ended), run?.t ?? 0);
     return frame;
   };
 
@@ -662,7 +661,7 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
     for (const [path, e] of walk(section)) {
       if (path.startsWith('Sounds/')) continue;
       const ref = scene ? sc.target(scene, path, e) : e.start;
-      if (!Object.is(e.snap(e.read()), e.snap(ref))) lines.push(`  ${path}: ${fmt(e.read())}`);
+      if (!same(e, ref)) lines.push(`  ${path}: ${fmt(e.read())}`);
     }
     const head = scene
       ? sc.matching() && !lines.length
