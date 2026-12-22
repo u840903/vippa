@@ -435,3 +435,10 @@ entries first.
 - **Choice:** two options on `number`: `format(value)` gives the box's text, and `parse(text)` reads typed text back into a value, or `null`. The slider, arrow keys, drag and the bound value stay numeric. A parsed value is clamped and snapped like a typed number, and text `parse` rejects puts the shown value back. With `format`, `unit` and `compact` are ignored; with `parse`, the box asks for a text keyboard, not a number pad.
 - **Source:** the storm session, on the owner's behalf; a pair of functions rather than a time mode, so other notations (degrees and minutes, musical notes) fit too.
 - **Trade-off:** `format` should give text `parse` reads back, or a value shown can't be typed back unchanged; vippa doesn't check that.
+
+## D62: `live()` sections start open or closed, and are folders the piece can reach
+
+- **Question:** lab/077-landning wants the panel's starting layout set in code, such as every section closed but Scenes. `folder`, `panel` and `fps` take `open`, but `live()` didn't, so landning closed Journeys through a private class name.
+- **Choice:** `live(panel, def, { open: { journeys?, scenes?, sounds? } })`, each default `true`, next to `icons`. And `live().sections`, the Journeys, Scenes and Sounds sections as `Folder` handles, present when made, so a piece opens, closes or removes them as it does its own folders.
+- **Source:** the owner, through the landning session, which first asked for `open` and then, on the owner's point that Journeys is just a panel section, for the folder handles.
+- **Trade-off:** `sections` exposes the folders themselves, so a piece can dispose of one that `live()` still writes to; that is on the piece.

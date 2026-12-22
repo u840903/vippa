@@ -127,6 +127,7 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
   const journeys = def.journeys ?? {};
   const scenes = def.scenes ?? {};
   const icons = options.icons ?? {};
+  const open = options.open ?? {};
 
   // Every modifier's target: a number control with a range, outside Sounds/. Checked before
   // anything is added, so a mistake leaves the panel as it was.
@@ -144,7 +145,7 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
         );
     }
   }
-  const sv = soundSection(panel, sounds, icons.sounds, (name) =>
+  const sv = soundSection(panel, sounds, { icon: icons.sounds, open: open.sounds }, (name) =>
     handle.sound(name, heads.get(name)?.since !== null),
   );
   const paths = walk(section);
@@ -173,18 +174,23 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
   const sc = sceneSection(
     panel,
     scenes,
-    { key: options.key, storage: options.storage, icon: icons.scenes },
+    { key: options.key, storage: options.storage, icon: icons.scenes, open: open.scenes },
     () => interrupt(),
   );
   const jv = Object.keys(journeys).length
-    ? journeySection(panel, journeys, icons.journeys, {
-        pick(name) {
-          if (run && !run.ended && run.name === name) toggle();
-          else void handle.play(name).catch(report);
+    ? journeySection(
+        panel,
+        journeys,
+        { icon: icons.journeys, open: open.journeys },
+        {
+          pick(name) {
+            if (run && !run.ended && run.name === name) toggle();
+            else void handle.play(name).catch(report);
+          },
+          toggle,
+          seek: (t) => handle.seek(t),
         },
-        toggle,
-        seek: (t) => handle.seek(t),
-      })
+      )
     : null;
   // Journeys, then Scenes, first in the panel; Sounds stays after the piece's own controls.
   const boxes = [jv?.box, sc.box, sv.box].filter((x) => x != null);
@@ -630,6 +636,11 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
     },
     get journey() {
       return run?.name ?? null;
+    },
+    sections: {
+      ...(jv && { journeys: jv.box }),
+      ...(sc.box && { scenes: sc.box }),
+      ...(sv.box && { sounds: sv.box }),
     },
     get speed() {
       const name = run?.name ?? Object.keys(journeys)[0];

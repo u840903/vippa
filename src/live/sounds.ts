@@ -42,13 +42,13 @@ export const modKey = (i: number, target: string): string =>
 export function soundSection(
   panel: Panel,
   sounds: Record<string, Sound>,
-  icon: Element | undefined,
+  look: { icon?: Element; open?: boolean },
   toggle: (name: string) => void,
 ): { box: Folder | null; views: Map<string, SoundView> } {
   const views = new Map<string, SoundView>();
   const names = Object.keys(sounds);
   if (!names.length) return { box: null, views };
-  const box = folder(panel, 'Sounds', { icon });
+  const box = folder(panel, 'Sounds', look);
   for (const name of names) {
     const def = sounds[name] as Sound;
     const f: Folder = folder(box, name, { open: false });

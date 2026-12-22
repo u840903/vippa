@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { Folder } from '../src/index.ts';
 import { actions, folder, number, persist, reset, select } from '../src/index.ts';
 import { type Journey, live, type Modifier, type Sound } from '../src/live.ts';
 import { makePanel, q } from './helpers.ts';
@@ -699,4 +700,44 @@ describe('review fixes', () => {
     reset(p);
     expect(params.twist).toBe(1);
   });
+});
+
+describe('open', () => {
+  const sections = (p: { root: ShadowRoot }) =>
+    Object.fromEntries(
+      [...p.root.querySelectorAll<HTMLDetailsElement>('details.rg-folder')]
+        .filter((d) => d.parentElement?.closest('details.rg-folder') === null)
+        .map((d) => [d.querySelector('summary')?.textContent?.trim(), d.open]),
+    );
+  const def = () => ({
+    journeys: { Ramp: RAMP },
+    scenes: { Calm: { values: { 'Field/twist': 2 } } },
+    sounds: { Hum: fake().s },
+  });
+
+  test('every section starts open by default', () => {
+    const { p } = setup();
+    live(p, def());
+    const s = sections(p);
+    expect([s.Journeys, s.Scenes, s.Sounds]).toEqual([true, true, true]);
+  });
+
+  test('open sets which sections start open', () => {
+    const { p } = setup();
+    live(p, def(), { open: { journeys: false, sounds: false } });
+    const s = sections(p);
+    expect([s.Journeys, s.Scenes, s.Sounds]).toEqual([false, true, false]);
+  });
+});
+
+test('sections are the folders live() made, to open and close like any folder', () => {
+  const { p } = setup();
+  const l = live(p, {
+    journeys: { Ramp: RAMP },
+    scenes: { Calm: { values: { 'Field/twist': 2 } } },
+  });
+  expect(Object.keys(l.sections).sort()).toEqual(['journeys', 'scenes']);
+  const journeys = l.sections.journeys as Folder;
+  journeys.open(false);
+  expect((journeys.element as HTMLDetailsElement).open).toBe(false);
 });

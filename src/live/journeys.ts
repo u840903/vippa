@@ -41,10 +41,10 @@ export interface JourneyView {
 export function journeySection(
   panel: Panel,
   list: Record<string, Journey>,
-  icon: Element | undefined,
+  look: { icon?: Element; open?: boolean },
   on: { pick(name: string): void; toggle(): void; seek(t: number): void },
 ): JourneyView {
-  const box = folder(panel, 'Journeys', { icon });
+  const box = folder(panel, 'Journeys', look);
   const inner = internals(box);
   adopt(inner.root, 'journeys', CSS);
   rowStyles(panel);
