@@ -1,6 +1,6 @@
 import { unwatch, type Watched, watch } from './listen.js';
-import type { Container, Control } from './types.js';
-import { entries, internals, names } from './types.js';
+import type { Child, Container, Control } from './types.js';
+import { asides, entries, internals, names } from './types.js';
 
 export interface RenderContext<V> {
   readonly id: string;
@@ -39,6 +39,23 @@ export function report(error: unknown): void {
   console.error('[vippa]', error);
 }
 
+/**
+ * Appends `el`, a row that holds no value, to `parent`, and returns what removes it. An `aside`
+ * (a note, a divider) steps aside while a search is typed.
+ */
+export function mount(parent: Container, el: HTMLElement, aside = false): () => void {
+  const section = internals(parent);
+  section.body.append(el);
+  if (aside) asides.add(el);
+  const dispose = (): void => {
+    el.remove();
+    section.children.delete(child);
+  };
+  const child: Child = { refresh() {}, dispose };
+  section.children.add(child);
+  return dispose;
+}
+
 export function fire<V>(callbacks: Set<(value: V) => void>, value: V): void {
   for (const cb of [...callbacks]) {
     try {
@@ -57,6 +74,11 @@ export function createControl<V>(
   kind: string,
   label: string | null,
   render: Render<V>,
+  /**
+   * `search`: the text search matches, by default the label and key. `stateless`: it holds no
+   * value of its own (a button, a readout), so persist, Copy and Reset leave it out.
+   */
+  more: { search?: string; stateless?: boolean } = {},
 ): Control<V> {
   const parentInternals = internals(parent);
   const { root } = parentInternals;
@@ -113,8 +135,7 @@ export function createControl<V>(
       }
     }
   };
-  // Set before rendering, so a control can replace it (a button adds its text).
-  names.set(row, `${label ?? ''} ${name}`);
+  names.set(row, more.search ?? `${label ?? ''} ${name}`);
   const renderer = render(widget, {
     id,
     root,
@@ -190,8 +211,7 @@ export function createControl<V>(
       parentInternals.children.delete(handle);
     },
   };
-  // Buttons, readouts and presets hold no value of their own: persist, Copy and Reset leave them out.
-  if (kind !== 'button' && kind !== 'readout' && kind !== 'preset') {
+  if (!more.stateless) {
     // Color objects are changed in place, so keep a copy of their channels.
     const start = initial && typeof initial === 'object' ? { ...initial } : initial;
     entries.set(handle, {

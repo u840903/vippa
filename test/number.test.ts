@@ -244,3 +244,48 @@ test('compact shows the exact value, so it can be typed back', () => {
   c.set(999999);
   expect(box.value).toBe('999.999k');
 });
+
+describe('format and parse', () => {
+  const hhmm = (h: number): string => {
+    const m = Math.round(h * 60);
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  };
+  const read = (t: string): number | null => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(t);
+    return m ? Number(m[1]) + Number(m[2]) / 60 : null;
+  };
+
+  test('the box shows format(value); the slider stays numeric', () => {
+    const p = makePanel();
+    const o = { time: 21.61 };
+    const c = number(p, o, 'time', { min: 0, max: 48, step: 0.01, format: hhmm, parse: read });
+    const box = q<HTMLInputElement>(c.element, '.rg-num');
+    expect(box.value).toBe('21:37');
+    expect(box.inputMode).toBe('text');
+    expect(q<HTMLInputElement>(c.element, 'input[type=range]').value).toBe('21.61');
+  });
+
+  test('typed text goes through parse; text that parse rejects puts the value back', async () => {
+    const p = makePanel();
+    const o = { time: 21.61 };
+    const c = number(p, o, 'time', { min: 0, max: 48, format: hhmm, parse: read });
+    const box = q<HTMLInputElement>(c.element, '.rg-num');
+    await typeInto(box, '03:15{Enter}');
+    expect(o.time).toBe(3.25);
+    expect(box.value).toBe('03:15');
+    await typeInto(box, 'soon{Enter}');
+    expect(o.time).toBe(3.25);
+    expect(box.value).toBe('03:15');
+  });
+
+  test('a parsed value is clamped and snapped like a typed number', async () => {
+    const p = makePanel();
+    const o = { time: 1 };
+    const c = number(p, o, 'time', { min: 0, max: 10, step: 0.5, format: hhmm, parse: read });
+    const box = q<HTMLInputElement>(c.element, '.rg-num');
+    await typeInto(box, '23:00{Enter}');
+    expect(o.time).toBe(10);
+    await typeInto(box, '02:20{Enter}');
+    expect(o.time).toBe(2.5);
+  });
+});

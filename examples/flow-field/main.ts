@@ -36,7 +36,7 @@ import {
   text,
 } from '../../src/index.ts';
 import { type Journey, live, type Scene } from '../../src/live.ts';
-import { DRAW_SIZE, FADE, PARTICLES, SHOW, SIDE, UPDATE, UPDATE_SIZE } from './shaders.ts';
+import { DRAW_SIZE, FADE, PARTICLES, SHOW, UPDATE, UPDATE_SIZE } from './shaders.ts';
 import { SOUNDS } from './sounds.ts';
 
 /** Field shapes, by the number the update shader expects. */
@@ -433,25 +433,29 @@ window.addEventListener('keydown', (e) => {
 Object.assign(window, { demo: state });
 spawn();
 
-if (device) draw(device);
-else {
-  // Without WebGPU the panel still works; only the picture is missing.
+// Without WebGPU the panel still works; only the picture is missing.
+const render = device ? draw(device) : null;
+if (!render) {
   const note = document.createElement('p');
   note.id = 'no-gpu';
   note.textContent = 'This demo draws with WebGPU, which this browser doesn’t offer.';
   document.body.append(note);
-  let last = performance.now();
-  const idle = (now: number): void => {
-    v = l.frame(Math.min(0.05, (now - last) / 1000)).of(state);
-    last = now;
-    showCaption();
-    requestAnimationFrame(idle);
-  };
-  requestAnimationFrame(idle);
 }
+let last = performance.now();
+function frame(now: number): void {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  requestAnimationFrame(frame);
+  // What to draw: the panel's values, with a playing journey's and the sounds' on top.
+  v = l.frame(dt).of(state);
+  showCaption();
+  if (!state.paused) render?.(dt);
+}
+requestAnimationFrame(frame);
 
 // --- GPU -----------------------------------------------------------------
-function draw(device: GPUDevice): void {
+/** Sets up the GPU side, and returns what draws one frame. */
+function draw(device: GPUDevice): (dt: number) => void {
   const gpu = canvas.getContext('webgpu') as GPUCanvasContext;
   const format = navigator.gpu.getPreferredCanvasFormat();
   // The picture builds up in its own texture: each frame dims it toward the background (which
@@ -672,17 +676,9 @@ function draw(device: GPUDevice): void {
   }
 
   let current = 0;
-  let last = performance.now();
   let time = 0;
   let offset = 0;
-  function frame(now: number): void {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    requestAnimationFrame(frame);
-    // What to draw: the panel's values, with a playing journey's and the sounds' on top.
-    v = l.frame(dt).of(state);
-    showCaption();
-    if (state.paused) return;
+  function render(dt: number): void {
     monitor.begin();
     updatePalette();
     time += dt;
@@ -751,5 +747,5 @@ function draw(device: GPUDevice): void {
 
   window.addEventListener('resize', resize);
   resize();
-  requestAnimationFrame(frame);
+  return render;
 }

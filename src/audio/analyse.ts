@@ -177,7 +177,8 @@ export function analyse(buffer: AudioBuffer): Analysis {
   const top = percentile(rises, 0.98) || 1;
   const onsets: Onset[] = [];
   const window: number[] = [];
-  for (let f = 1; f < frames - 1; f++) {
+  // From frame 0, against silence before it: a hit right at the start is an onset too.
+  for (let f = 0; f < frames - 1; f++) {
     window.length = 0;
     for (let k = Math.max(0, f - 8); k <= Math.min(frames - 1, f + 8); k++)
       window.push(rises[k] as number);
@@ -186,7 +187,7 @@ export function analyse(buffer: AudioBuffer): Analysis {
     const t = f / RATE;
     if (
       x > (window[window.length >> 1] as number) + 0.1 * top &&
-      x > (rises[f - 1] as number) &&
+      x > (rises[f - 1] ?? 0) &&
       x >= (rises[f + 1] as number) &&
       t - (onsets.at(-1)?.t ?? -1) >= GAP
     ) {

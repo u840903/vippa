@@ -47,9 +47,16 @@ export function sound(source: AudioSource, options: SoundOptions = {}): Sound {
   return {
     modifiers: options.modifiers ?? [],
     load() {
-      loading ??= decode(source).then((d) => {
-        loaded = d;
-      });
+      // A failed load is forgotten, so the next load() tries again.
+      loading ??= decode(source).then(
+        (d) => {
+          loaded = d;
+        },
+        (error: unknown) => {
+          loading = null;
+          throw error;
+        },
+      );
       return loading;
     },
     get duration() {

@@ -1,9 +1,8 @@
 import { createControl, report } from '../core/control.js';
-import { adopt } from '../core/styles.js';
 import type { Container, Control, Entry, KeysOf } from '../core/types.js';
 import { internals } from '../core/types.js';
-import { SELECT_CSS } from './select.js';
-import { accepts, copy, load, walk } from './state.js';
+import { selectWidget } from './select.js';
+import { accepts, load, same, values, walk } from './state.js';
 
 /** Values by path relative to the preset's parent, such as `Colors/sky`. */
 export type PresetValues = Record<string, unknown>;
@@ -48,56 +47,55 @@ export function preset<T extends object, K extends KeysOf<T, string>>(
       ];
     }),
   );
-  /** The last result of each async option, by name. */
-  const last = new Map<string, PresetValues>();
+  /** The last result of each async option, by name: compared, never re-run, until picked again. */
+  const last = new Map<string, PresetValues | undefined>();
   const target = obj as Record<K, string>;
-  /** An option's values now: a promise for an async one. */
-  const run = (
-    name: string,
-    controls: Map<string, Entry>,
-  ): PresetValues | Promise<PresetValues> => {
+  /** An option's values for `now`: a promise for an async one. */
+  const run = (name: string, now: PresetValues): PresetValues | Promise<PresetValues> => {
     const { from } = opts.get(name) as { from: PresetValues | PresetFn };
-    if (typeof from !== 'function') return from;
-    const now: PresetValues = {};
-    for (const [path, e] of controls) now[path] = copy(e.read());
-    return from(now);
+    return typeof from === 'function' ? from(now) : from;
   };
-  const matches = (name: string, controls: Map<string, Entry>): boolean => {
-    let values: PresetValues | Promise<PresetValues> | undefined;
-    try {
-      values = run(name, controls);
-    } catch {
-      return false;
+  const matches = (name: string, controls: Map<string, Entry>, now: PresetValues): boolean => {
+    let v: PresetValues | Promise<PresetValues> | undefined;
+    if (last.has(name)) v = last.get(name);
+    else {
+      try {
+        v = run(name, now);
+      } catch {
+        return false;
+      }
+      if (v instanceof Promise) {
+        v.catch(() => {});
+        last.set(name, undefined); // async: compared with its picks' results from now on
+        return false;
+      }
     }
-    if (values instanceof Promise) {
-      values.catch(() => {}); // an async option is compared with its last pick's result
-      values = last.get(name);
-    }
-    if (!values) return false;
-    const v = values;
-    return (opts.get(name)?.match ?? Object.keys(v)).every((path) => {
+    if (!v) return false;
+    const values = v;
+    return (opts.get(name)?.match ?? Object.keys(values)).every((path) => {
       const e = controls.get(path);
-      return !!e && Object.hasOwn(v, path) && Object.is(e.snap(e.read()), e.snap(v[path]));
+      return !!e && Object.hasOwn(values, path) && same(e, values[path]);
     });
   };
   let shown = '';
   /** The option the values match: the one shown while it still does, else the first, else Custom. */
   const find = (): string => {
     const controls = walk(section);
-    if (opts.has(shown) && matches(shown, controls)) return shown;
-    return names.find((n) => matches(n, controls)) ?? CUSTOM;
+    const now = values(parent);
+    if (opts.has(shown) && matches(shown, controls, now)) return shown;
+    return names.find((n) => matches(n, controls, now)) ?? CUSTOM;
   };
   let picks = 0;
   const pick = async (name: string): Promise<void> => {
     if (!opts.has(name)) return; // Custom
     const pickNo = ++picks;
     try {
-      const result = run(name, walk(section));
-      const values = await result;
+      const result = run(name, values(parent));
+      const picked = await result;
       if (pickNo !== picks) return; // another pick came while this one was worked out
-      if (result instanceof Promise) last.set(name, values);
+      if (result instanceof Promise) last.set(name, picked);
       const controls = walk(section);
-      for (const [path, value] of Object.entries(values)) {
+      for (const [path, value] of Object.entries(picked)) {
         const entry = controls.get(path);
         if (!entry) throw new Error(`vippa: preset ${name} sets ${path}, which no control has`);
         if (!accepts(entry, value)) {
@@ -121,13 +119,11 @@ export function preset<T extends object, K extends KeysOf<T, string>>(
     'preset',
     options.label ?? String(key),
     (widget, ctx) => {
-      adopt(ctx.root, 'select', SELECT_CSS);
-      const el = widget.appendChild(document.createElement('select'));
-      el.id = ctx.id;
-      for (const name of [...names, CUSTOM]) el.append(new Option(name));
       // A pick goes straight to the option: its values fire as edits, and the menu then follows
       // them, so the preset's own name is never committed.
-      el.addEventListener('change', () => void pick(el.value), { signal: ctx.signal });
+      const el = selectWidget(widget, ctx, [...names, CUSTOM], (i) => {
+        void pick([...names, CUSTOM][i] ?? CUSTOM);
+      });
       return {
         update(name) {
           shown = name;
@@ -140,6 +136,7 @@ export function preset<T extends object, K extends KeysOf<T, string>>(
         isEditing: () => false,
       };
     },
+    { stateless: true },
   );
   return control.listen();
 }

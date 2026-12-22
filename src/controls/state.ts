@@ -35,9 +35,12 @@ export interface Hooks {
 export const hooks: WeakMap<ShadowRoot, Hooks> = new WeakMap();
 
 export const copy = (v: unknown): unknown => (v && typeof v === 'object' ? { ...v } : v);
-export const changed = (e: Entry): boolean => !Object.is(e.snap(e.read()), e.snap(e.start));
+/** Whether `e` shows `value` now, compared as its control compares (a color by its channels). */
+export const same = (e: Entry, value: unknown): boolean =>
+  Object.is(e.snap(e.read()), e.snap(value));
+export const changed = (e: Entry): boolean => !same(e, e.start);
 /** Whether `e` differs from where `reset` would put it. */
-export const moved = (e: Entry): boolean => !Object.is(e.snap(e.read()), e.snap(e.home));
+export const moved = (e: Entry): boolean => !same(e, e.home);
 
 /** Writes `value`, changing a color object in place, as a user edit or silently. */
 export function load(e: Entry, value: unknown, user: boolean): void {
@@ -144,7 +147,7 @@ export function persist(container: Container, options: PersistOptions): () => vo
   return onFinishChange(container, (_value, path) => {
     const entry = paths.get(path) ?? walk(section).get(path);
     if (!entry) return;
-    if (Object.is(entry.snap(entry.read()), entry.snap(entry.start))) delete stored[path];
+    if (!changed(entry)) delete stored[path];
     else stored[path] = copy(entry.read());
     if (queued) return;
     queued = true;

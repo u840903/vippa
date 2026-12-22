@@ -1,6 +1,6 @@
 import { adopt } from '../core/styles.js';
 import type { Container } from '../core/types.js';
-import { internals } from '../core/types.js';
+import { internals, names } from '../core/types.js';
 import { folder } from './folder.js';
 
 const CSS = `/*rg:fps*/.rg-fps{flex-direction:column;align-items:stretch;gap:6px}
@@ -16,8 +16,7 @@ const CSS = `/*rg:fps*/.rg-fps{flex-direction:column;align-items:stretch;gap:6px
 .rg-fps i.rg-c{opacity:.45}
 .rg-fps small{font-size:10px;color:var(--mu)}
 .rg-bars output{min-width:4.5em;text-align:right;font-variant-numeric:tabular-nums}
-.rg-bars output.rg-over{color:var(--vippa-warn,#ff6b5e)}
-`;
+.rg-bars output.rg-over{color:var(--vippa-warn,#ff6b5e)}`;
 
 const WINDOW_MS = 500;
 const SAMPLES = 60;
@@ -156,6 +155,7 @@ export function fps(
 
   const row = el('div', 'rg-row');
   row.dataset.control = 'fps';
+  names.set(row, ''); // searchable by its section's title
   const widget = el('div', 'rg-widget rg-fps');
   const canvas = el('canvas');
   const bars = el('div', 'rg-bars');
@@ -516,11 +516,6 @@ export function fps(
     rafId = requestAnimationFrame(loop);
   };
 
-  // Called every frame the app times something: writes only what changes.
-  const reveal = (b: ReturnType<typeof bar>): void => {
-    hide(b.line, false);
-  };
-
   const handle: FpsMonitor = {
     element: section.element,
     tick() {
@@ -539,7 +534,7 @@ export function fps(
     },
     end() {
       if (disposed || cpuStart < 0) return;
-      reveal(cpuBar);
+      hide(cpuBar.line, false);
       add(cpu, performance.now() - cpuStart, frame);
       cpuStart = -1;
     },
@@ -562,12 +557,12 @@ export function fps(
       if (!batch || batch.passes.length >= PASSES) return;
       const i = batch.passes.length * 2;
       batch.passes.push({ phase, frame });
-      reveal(gpuBar);
+      hide(gpuBar.line, false);
       return { querySet: batch.set, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 };
     },
     report(phase, ms) {
       if (disposed) return;
-      reveal(gpuBar);
+      hide(gpuBar.line, false);
       add(gpu[phase], ms, frame);
     },
     gpu(phase, run) {
@@ -575,7 +570,7 @@ export function fps(
       if (disposed || !gl || !ext || timing) return run();
       const query = spare.pop() ?? gl.createQuery();
       if (!query) return run();
-      reveal(gpuBar);
+      hide(gpuBar.line, false);
       timing = true;
       gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
       try {

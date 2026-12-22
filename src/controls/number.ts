@@ -22,6 +22,13 @@ export interface NumberOptions {
    * The bound value stays the full number.
    */
   compact?: boolean;
+  /**
+   * The box's text for a value, such as `21:37` for 21.61 hours. The slider and the bound value
+   * stay numeric. Replaces `unit` and `compact`.
+   */
+  format?: (value: number) => string;
+  /** Reads typed text back into a value, or `null` if it isn't one. Pairs with `format`. */
+  parse?: (text: string) => number | null;
 }
 
 /** Number of decimals in `String(step)`, with exponent form expanded, capped at 10. */
@@ -79,6 +86,7 @@ export function number<T extends object, K extends KeysOf<T, number>>(
       const unit = options.unit ?? '';
       const fmt = (v: number): string => {
         const c = clamp(v);
+        if (options.format) return options.format(c);
         const big = options.compact && Math.abs(c) >= 1e3 ? (Math.abs(c) >= 1e6 ? 6 : 3) : 0;
         return (
           // As many decimals as the value has, so what's shown is exact and can be typed back.
@@ -90,7 +98,7 @@ export function number<T extends object, K extends KeysOf<T, number>>(
 
       const box = document.createElement('input');
       box.type = 'text';
-      box.inputMode = 'decimal';
+      box.inputMode = options.parse ? 'text' : 'decimal';
       box.className = 'rg-num';
       box.spellcheck = false;
       let range: HTMLInputElement | null = null;
@@ -136,6 +144,12 @@ export function number<T extends object, K extends KeysOf<T, number>>(
       const typed = (): void => {
         let text = box.value.trim();
         if (text === fmt(current)) return;
+        if (options.parse) {
+          const v = text === '' ? null : options.parse(text);
+          if (v === null || !Number.isFinite(v)) box.value = fmt(current);
+          else commit(clamp(options.step !== undefined ? snap(v, step) : v), true);
+          return;
+        }
         if (unit && text.endsWith(unit)) text = text.slice(0, -unit.length).trim();
         let times = 1;
         const suffix = options.compact && /[km]$/i.exec(text)?.[0];
