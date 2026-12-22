@@ -23,11 +23,13 @@ import {
   actions,
   button,
   checkbox,
+  divider,
   folder,
   fps,
   number,
   panel,
   persist,
+  preset,
   readout,
   search,
   select,
@@ -129,7 +131,8 @@ const state = {
   background: { r: 0.003, g: 0.003, b: 0.005 }, // Rainbow's
   cycle: 0.08,
   blend: 'glow' as Blend,
-  // Trails
+  // Trails: the style preset shows which of its styles fade and width match
+  trail: '',
   fade: 0.3,
   width: 1,
   dots: true,
@@ -166,6 +169,7 @@ number(general, state, 'speed', { min: 0, max: 5, step: 0.01 });
 checkbox(general, state, 'paused').listen(); // Space toggles it too
 // What the frame draws, read-only: a journey or a sound can move it away from the sliders.
 const drawn = { particles: 0, time: 0 };
+divider(general);
 readout(general, drawn, 'particles', { label: 'drawing' }).listen();
 readout(general, drawn, 'time', { format: (s) => `${s.toFixed(1)} s` }).listen();
 
@@ -216,6 +220,16 @@ select(look, state, 'blend', {
 });
 
 const trails = folder(p, 'Trails', { open: false, icon: icon(Spline) });
+// Sets fade and width at once, as edits: persist saves them, Reset puts them back. The menu
+// shows the style they match, or Custom.
+preset(trails, state, 'trail', {
+  label: 'style',
+  options: {
+    Short: { fade: 0.2, width: 0.8 },
+    Default: { fade: 0.3, width: 1 },
+    Long: { fade: 0.02, width: 1.6 },
+  },
+});
 number(trails, state, 'fade', { min: 0.01, max: 0.5, step: 0.005 });
 number(trails, state, 'width', { min: 0.3, max: 4, step: 0.1 });
 checkbox(trails, state, 'dots');
