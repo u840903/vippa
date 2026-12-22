@@ -142,6 +142,7 @@ function frame(dt: number) {
 - **One clock.** While sound plays, time follows the audio clock, so the picture keeps up with what you hear.
 - **Renders.** For a frame-exact export, make the panel with `hidden: true` (it saves nothing), `cue(name)` the journey, call `at(i / fps)` for each frame, and `mix({ seconds, sampleRate? })` for the soundtrack: an `AudioBuffer` with every sound mixed in at its strength. `at()` starts exactly on the first keyframe, without the fade-in.
 - **Copy.** While `live()` is in use, the panel's Copy groups the values by where they belong: the scene and your changes over it, each sound's changed settings, and a paused journey's trial values with the moment and keyframe they are near.
+- **Sections.** `live(panel, def, { open: { journeys: false } })` starts a section closed; all start open by default. `live().sections` gives the Journeys, Scenes and Sounds sections it made as folders, to open, close or remove like your own.
 - **Size.** A piece without sounds bundles no audio code: `vippa/live` never imports `vippa/audio`.
 
 ### Search

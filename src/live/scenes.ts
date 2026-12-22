@@ -71,7 +71,12 @@ export interface SceneSection {
 export function sceneSection(
   panel: Panel,
   list: Record<string, Scene>,
-  options: { key?: string; storage?: Pick<Storage, 'getItem' | 'setItem'>; icon?: Element },
+  options: {
+    key?: string;
+    storage?: Pick<Storage, 'getItem' | 'setItem'>;
+    icon?: Element;
+    open?: boolean;
+  },
   interrupt: () => void,
 ): SceneSection {
   const section = internals(panel);
@@ -146,7 +151,7 @@ export function sceneSection(
   };
 
   if (names.length) {
-    box = folder(panel, 'Scenes', { icon: options.icon });
+    box = folder(panel, 'Scenes', { icon: options.icon, open: options.open });
     const inner = internals(box);
     rowStyles(panel);
     inner.body.setAttribute('role', 'radiogroup');

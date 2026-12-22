@@ -1,3 +1,5 @@
+import type { Folder } from '../core/types.js';
+
 /** Values by control path, such as `Field/twist`. */
 export type Values = Record<string, unknown>;
 
@@ -139,6 +141,8 @@ export interface LiveOptions {
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   /** Icons before the sections' titles, such as `icon(Sparkles)` from `vippa/icon`. */
   icons?: { scenes?: Element; journeys?: Element; sounds?: Element };
+  /** Whether each section starts open. Default: all open. */
+  open?: { scenes?: boolean; journeys?: boolean; sounds?: boolean };
 }
 
 /** One sound's signals now, each 0–1, before strength and modifiers. */
@@ -192,6 +196,15 @@ export interface Live {
   readonly journey: string | null;
   /** How fast the journey plays: its `speed`, or 1. */
   readonly speed: number;
+  /**
+   * The panel sections `live()` made, as folders, so a piece can open, close or remove them like
+   * its own. A section with nothing in it isn't made.
+   */
+  readonly sections: {
+    readonly journeys?: Folder;
+    readonly scenes?: Folder;
+    readonly sounds?: Folder;
+  };
   readonly playing: boolean;
   dispose(): void;
 }
