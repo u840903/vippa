@@ -50,7 +50,9 @@ export function search(panel: Panel): Search {
   ): number => {
     let shown = 0;
     for (const row of sec.body.children as HTMLCollectionOf<HTMLElement>) {
-      if (row.classList.contains('rg-row')) {
+      if (row.classList.contains('rg-divider')) {
+        row.hidden = terms.length > 0;
+      } else if (row.classList.contains('rg-row')) {
         const text = `${path} ${names.get(row) ?? ''}`.toLowerCase();
         row.hidden = !terms.every((t) => text.includes(t));
         if (!row.hidden) shown++;
@@ -78,7 +80,7 @@ export function search(panel: Panel): Search {
   };
 
   const filter = (typed = false): void => {
-    field.placeholder = `Search ${body.querySelectorAll('.rg-row').length} controls`;
+    field.placeholder = `Search ${body.querySelectorAll('.rg-row:not(.rg-divider)').length} controls`;
     const terms = field.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const shown = visit(section, '', terms, typed);
     if (typed && terms.length === 0) opened.clear();

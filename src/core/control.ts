@@ -190,8 +190,8 @@ export function createControl<V>(
       parentInternals.children.delete(handle);
     },
   };
-  // Buttons and readouts hold no value of their own: persist, Copy and Reset leave them out.
-  if (kind !== 'button' && kind !== 'readout') {
+  // Buttons, readouts and presets hold no value of their own: persist, Copy and Reset leave them out.
+  if (kind !== 'button' && kind !== 'readout' && kind !== 'preset') {
     // Color objects are changed in place, so keep a copy of their channels.
     const start = initial && typeof initial === 'object' ? { ...initial } : initial;
     entries.set(handle, {
