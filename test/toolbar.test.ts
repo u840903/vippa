@@ -84,7 +84,7 @@ describe('toolbar', () => {
     expect(buttons(t)).toEqual(document.fullscreenEnabled ? ['Fullscreen'] : []);
   });
 
-  test('Hide leaves the title row; a click on the title brings the panel back', () => {
+  test('Hide makes the whole panel invisible; a click where the title was brings it back', () => {
     const p = makePanel();
     const f = folder(p, 'Field');
     const t = toolbar(p, { hide: true });
@@ -92,6 +92,7 @@ describe('toolbar', () => {
     const details = p.root.querySelector('details') as HTMLDetailsElement;
     expect(details.classList.contains('rg-gone')).toBe(true);
     expect(f.element.checkVisibility()).toBe(false);
+    expect(details.checkVisibility({ opacityProperty: true })).toBe(false);
     (details.querySelector('summary') as HTMLElement).click();
     expect(details.classList.contains('rg-gone')).toBe(false);
     expect(details.open).toBe(true);

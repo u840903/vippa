@@ -14,9 +14,9 @@ export interface ToolbarOptions {
   /** Shows a Fullscreen button, where the browser offers fullscreen. */
   fullscreen?: boolean;
   /**
-   * Shows a Hide button, which hides everything but the title row. Hovering the title shows the
-   * panel again for as long as the pointer stays; clicking or tapping it brings the panel back.
-   * Remembered for the page.
+   * Shows a Hide button, which hides the whole panel. Hovering where its title was shows it
+   * again for as long as the pointer stays; a click or tap there brings it back. Remembered for
+   * the page.
    */
   hide?: boolean;
 }
@@ -35,8 +35,9 @@ const CSS = `/*rg:toolbar*/.rg-toolbar{order:-1}
 .rg-tools{gap:6px}
 .rg-tools .rg-btn{flex-direction:column;justify-content:center;gap:4px;height:auto;padding:8px 4px 7px;color:var(--fg);font:inherit;font-size:10.5px;font-weight:500}
 .rg-tools svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.rg-gone:not(:hover){opacity:0}
 .rg-gone:not(:hover)>.rg-children{display:none}
-.rg-gone:not(:hover)>summary{border-radius:var(--r)}`;
+.rg-panel{transition:opacity .2s}`;
 
 // Lucide-style 24px icons.
 const PAUSE = 'M8 5v14M16 5v14';
