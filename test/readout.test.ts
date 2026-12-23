@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { changes, number, readout, reset, values } from '../src/index.ts';
+import { changes, folder, number, readout, reset, values } from '../src/index.ts';
 import { frames, makePanel, q } from './helpers.ts';
 
 describe('readout', () => {
-  test('shows the value next to its label, read-only', () => {
+  test('shows its label above the value, read-only', () => {
     const p = makePanel();
     const c = readout(p, { sun: 'up' }, 'sun', { label: 'Sun' });
     expect(q(c.element, 'label').textContent).toBe('Sun');
@@ -43,5 +43,26 @@ describe('readout', () => {
     expect(changes(p)).toEqual({});
     reset(p);
     expect(obj.info).toBe('y');
+  });
+
+  test('readouts sit two to a line at the bottom of their section', () => {
+    const p = makePanel();
+    const f = folder(p, 'Data');
+    const o = { a: 1, b: 2, c: 3, x: 0.5 };
+    const a = readout(f, o, 'a');
+    const b = readout(f, o, 'b');
+    const x = number(f, o, 'x', { min: 0, max: 1 });
+    const c = readout(f, o, 'c');
+    const top = (e: Element) => e.getBoundingClientRect().top;
+    const left = (e: Element) => e.getBoundingClientRect().left;
+    // Added before the slider, shown after it.
+    expect(top(a.element)).toBeGreaterThan(top(x.element));
+    expect(top(a.element)).toBe(top(b.element));
+    expect(left(b.element)).toBeGreaterThan(left(a.element));
+    expect(top(c.element)).toBeGreaterThan(top(a.element));
+    expect(left(c.element)).toBe(left(a.element));
+    // The tiles run to the section's bottom edge.
+    const box = a.element.parentElement as HTMLElement;
+    expect(c.element.getBoundingClientRect().bottom).toBe(box.getBoundingClientRect().bottom);
   });
 });

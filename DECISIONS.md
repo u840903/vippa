@@ -442,3 +442,10 @@ entries first.
 - **Choice:** `live(panel, def, { open: { journeys?, scenes?, sounds? } })`, each default `true`, next to `icons`. And `live().sections`, the Journeys, Scenes and Sounds sections as `Folder` handles, present when made, so a piece opens, closes or removes them as it does its own folders.
 - **Source:** the owner, through the landning session, which first asked for `open` and then, on the owner's point that Journeys is just a panel section, for the folder handles.
 - **Trade-off:** `sections` exposes the folders themselves, so a piece can dispose of one that `live()` still writes to; that is on the piece.
+
+## D63: Readouts are tiles at the bottom of their section
+
+- **Question:** a readout row looked like a control (D59). The owner showed a grid of stat tiles as a better way to show data.
+- **Choice:** readouts sit two to a line as tiles: the label small, in capitals, above the value, with hairlines between tiles and above them. They move to the bottom of their section with CSS `order`, whatever order they are added in, and run to its bottom edge; the row above them gets the section's top spacing below it. `divider` is no longer needed to set them apart, and the example drops it.
+- **Source:** owner, from a screenshot of a stat grid; the spacing was tuned with them.
+- **Trade-off:** readouts can't be placed between controls. The layout is CSS only (flex wrap on the section), so a readout keeps its row element and search, persist and listen work as before.

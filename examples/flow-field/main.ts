@@ -23,7 +23,6 @@ import {
   actions,
   button,
   checkbox,
-  divider,
   folder,
   fps,
   number,
@@ -169,7 +168,6 @@ number(general, state, 'speed', { min: 0, max: 5, step: 0.01 });
 checkbox(general, state, 'paused').listen(); // Space toggles it too
 // What the frame draws, read-only: a journey or a sound can move it away from the sliders.
 const drawn = { particles: 0, time: 0 };
-divider(general);
 readout(general, drawn, 'particles', { label: 'drawing' }).listen();
 readout(general, drawn, 'time', { format: (s) => `${s.toFixed(1)} s` }).listen();
 

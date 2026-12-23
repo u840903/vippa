@@ -55,7 +55,7 @@ pnpm add vippa
 | `preset(parent, obj, key, { options, label? })` | `string` | A drop-down of named sets of values, such as palettes or places: `{ Rome: { lat: 41.9, lon: 12.5 } }`, by path relative to `parent`. Picking one sets each value as a user edit, so `persist` saves it and Reset puts it back. The menu shows the option the values match, however they got there, or Custom; `obj[key]` gets that name. An option can be a function of the current values, or async (compared with its last result), and `{ values, match }` compares only the paths in `match` |
 | `note(parent, text)` | nothing | A line of muted text, such as a hint about keys; line breaks are kept |
 | `divider(parent)` | nothing | A thin line between groups of rows |
-| `readout(parent, obj, key, { label?, format? })` | any | The value as text at the right of its row, read-only, for data the piece works out, such as a date or a position. Numbers keep up to three decimals; `format` gives your own text. Call `listen()` to follow it. `persist`, Copy and Reset leave it out |
+| `readout(parent, obj, key, { label?, format? })` | any | A tile with the label above the value, read-only, for data the piece works out, such as a date or a position. Numbers keep up to three decimals; `format` gives your own text. Readouts sit two to a line at the bottom of their section, whatever order you add them in. Call `listen()` to follow it. `persist`, Copy and Reset leave it out |
 | `color(parent, obj, key, { spaces?, label? })` | color | From `vippa/color`; see below |
 
 `note` returns `{ element, set(text), dispose() }`. It holds no value, so `persist` and `changes` skip it, and `search` hides it while a search is typed.
