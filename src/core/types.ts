@@ -115,6 +115,11 @@ const registry = new WeakMap<Container, ContainerInternals>();
 
 /** What `search` matches a row by: its label and property name. Folder titles come from the tree. */
 export const names: WeakMap<Element, string> = new WeakMap();
+/** What else pauses with a panel's toolbar (a playing journey), by the panel's root. */
+export const pausers: WeakMap<
+  ShadowRoot,
+  Set<(paused: boolean) => void>
+> = /* @__PURE__ */ new WeakMap();
 /** Rows that describe or divide the rows around them, so they step aside while a search is typed. */
 export const asides: WeakSet<Element> = /* @__PURE__ */ new WeakSet();
 

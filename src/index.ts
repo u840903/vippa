@@ -19,6 +19,7 @@ export {
   values,
 } from './controls/state.js';
 export { text } from './controls/text.js';
+export { type Toolbar, type ToolbarOptions, toolbar } from './controls/toolbar.js';
 export { isFromPanel } from './core/isolation.js';
 export { panel } from './core/panel.js';
 export type {

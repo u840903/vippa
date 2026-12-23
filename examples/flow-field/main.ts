@@ -33,6 +33,7 @@ import {
   search,
   select,
   text,
+  toolbar,
 } from '../../src/index.ts';
 import { type Journey, live, type Scene } from '../../src/live.ts';
 import { DRAW_SIZE, FADE, PARTICLES, SHOW, UPDATE, UPDATE_SIZE } from './shaders.ts';
@@ -161,11 +162,18 @@ applyPalette(); // the starting palette's colors are the controls' starting valu
 const asked = Number(new URLSearchParams(location.search).get('particles'));
 if (asked > 0) state.particles = Math.min(Math.max(Math.round(asked / 1000) * 1000, 1000), MAX);
 const p = panel({ title: 'Controls', icon: icon(SlidersHorizontal) });
+// Pause (Space too), fullscreen and hide, in a row under the title.
+toolbar(p, {
+  pause: (paused) => {
+    state.paused = paused;
+  },
+  fullscreen: true,
+  hide: true,
+});
 search(p);
 const general = folder(p, 'General', { open: false, icon: icon(Settings) });
 number(general, state, 'particles', { min: 1000, max: MAX, step: 1000, compact: true });
 number(general, state, 'speed', { min: 0, max: 5, step: 0.01 });
-checkbox(general, state, 'paused').listen(); // Space toggles it too
 // What the frame draws, read-only: a journey or a sound can move it away from the sliders.
 const drawn = { particles: 0, time: 0 };
 readout(general, drawn, 'particles', { label: 'drawing' }).listen();
@@ -419,13 +427,6 @@ function showCaption(): void {
 
 /** The values drawn this frame. */
 let v: typeof state = state;
-
-// --- Space pauses. vippa keeps typing inside the panel from reaching this. --
-window.addEventListener('keydown', (e) => {
-  if (e.key !== ' ') return;
-  state.paused = !state.paused;
-  e.preventDefault();
-});
 
 // For the end-to-end test.
 Object.assign(window, { demo: state });

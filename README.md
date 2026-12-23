@@ -145,6 +145,16 @@ function frame(dt: number) {
 - **Sections.** `live(panel, def, { open: { journeys: false } })` starts a section closed; all start open by default. `live().sections` gives the Journeys, Scenes and Sounds sections it made as folders, to open, close or remove like your own.
 - **Size.** A piece without sounds bundles no audio code: `vippa/live` never imports `vippa/audio`.
 
+### Toolbar
+
+`toolbar(panel, { pause?, fullscreen?, hide? })` adds a row of buttons under the panel title, above everything else, in a section with no heading. Each button shows only when its option is given:
+
+- **Pause.** `pause: (paused) => …` is called with `true` to pause and `false` to play, since only your loop can stop itself. Space toggles it too, except while typing in a field. A journey that was playing pauses with it and resumes on Play.
+- **Fullscreen.** `fullscreen: true` toggles fullscreen for the page. The button doesn't show where the browser has no fullscreen (iPhone Safari).
+- **Hide.** `hide: true` hides everything but the title row. Hovering the title shows the panel while the pointer stays; a click or tap on the title brings it back. Remembered for the page.
+
+It returns `{ element, paused, pause(flag?), dispose() }`.
+
 ### Search
 
 `search(panel)` adds a search field under the panel title, for panels with many controls. It filters rows by label, property name and the titles of the folders around them; every word must match, so "physics drag" finds `drag` in the Physics folder. Folders with matches open while you search and go back to how they were when you clear it. Escape clears the field.

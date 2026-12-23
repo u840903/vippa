@@ -449,3 +449,10 @@ entries first.
 - **Choice:** readouts sit two to a line as tiles: the label small, in capitals, above the value, with hairlines between tiles and above them. They move to the bottom of their section with CSS `order`, whatever order they are added in, and run to its bottom edge; the row above them gets the section's top spacing below it. `divider` is no longer needed to set them apart, and the example drops it.
 - **Source:** owner, from a screenshot of a stat grid; the spacing was tuned with them.
 - **Trade-off:** readouts can't be placed between controls. The layout is CSS only (flex wrap on the section), so a readout keeps its row element and search, persist and listen work as before.
+
+## D64: `toolbar` for Pause, Fullscreen and Hide
+
+- **Question:** creation 002 landning wants Pause, Fullscreen and Hide buttons that every piece can have.
+- **Choice:** `toolbar(panel, { pause?, fullscreen?, hide? })`, a section with no heading kept first in the panel with CSS `order`, holding one row of buttons, each shown only when asked for. Pause calls the piece back (vippa can't stop its loop), toggles with Space outside text fields, and pauses a playing journey through a hook `live()` registers, resuming it only if Pause stopped it. Fullscreen uses the Fullscreen API and isn't shown without it. Hide keeps the title row; hovering it peeks, a click brings the panel back, and the state is kept in `localStorage` per page and panel title.
+- **Source:** the owner, through the landning session: first header buttons, then an inset row, then a normal section with no heading. A function rather than panel options, like `search` and `actions`, so panels without it bundle none of it.
+- **Trade-off:** Space is taken while a toolbar has Pause; a piece with its own Space shortcut should drop it. Hide's hover peek needs a pointer; on touch, a tap brings the panel back.

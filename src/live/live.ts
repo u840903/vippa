@@ -1,7 +1,7 @@
 import { copy, hooks, load, same, walk } from '../controls/state.js';
 import { report } from '../core/control.js';
 import type { Entry, Panel } from '../core/types.js';
-import { internals } from '../core/types.js';
+import { internals, pausers } from '../core/types.js';
 import { type Compiled, compile, fail, smoothstep } from './compile.js';
 import { journeySection } from './journeys.js';
 import { sceneSection } from './scenes.js';
@@ -654,6 +654,7 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
       stopVoices('');
       heads.clear();
       hooks.delete(section.root);
+      pausers.get(section.root)?.delete(pauser);
       for (const b of boxes) b.dispose();
     },
   };
@@ -708,5 +709,18 @@ export function live(panel: Panel, def: LiveDef, options: LiveOptions = {}): Liv
   };
   hooks.set(section.root, { playing: active, interrupt, copy: copyText });
   jv?.show(null, false, 0);
+  // A toolbar's Pause pauses a playing journey, and Play resumes it.
+  let resume = false;
+  const pauser = (paused: boolean): void => {
+    if (paused) {
+      resume = !!run && run.playing && !run.ended;
+      if (resume) handle.pause();
+    } else if (resume) {
+      resume = false;
+      void handle.play().catch(report);
+    }
+  };
+  const set = pausers.get(section.root) ?? new Set();
+  pausers.set(section.root, set.add(pauser));
   return handle;
 }
