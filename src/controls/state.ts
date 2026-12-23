@@ -1,6 +1,6 @@
 import { report } from '../core/control.js';
+import { entries, hiddenRoots, internals, sectionOf } from '../core/registry.js';
 import type { Container, ContainerInternals, Entry } from '../core/types.js';
-import { entries, hiddenRoots, internals, sectionOf } from '../core/types.js';
 
 /** Every value control under `section`, keyed by `Folder/…/key`, relative to `section`. */
 export function walk(
@@ -113,51 +113,61 @@ export interface PersistOptions {
 }
 
 /**
- * Restores saved values into the controls inside `container` (without callbacks), then saves the
- * value of each control the user commits: an edit's finish, a scene click (every value the scene
- * sets) or Reset. Values set from code, by a journey, or by `set()` are never saved. Call it
- * after adding the controls, and after `live()`. In a panel built with `hidden`, it does nothing.
- * Returns a function that stops saving.
+ * Restores saved values into the controls inside `container` (without callbacks), those there now
+ * and those added later, each once. Then saves the value of each control the user commits: an
+ * edit's finish, a scene click (every value the scene sets) or Reset. Values set from code, by a
+ * journey, or by `set()` are never saved. A saved value no control has asked for yet is kept. In a
+ * panel built with `hidden`, it does nothing. Returns a function that stops restoring and saving.
  */
 export function persist(container: Container, options: PersistOptions): () => void {
   const section = internals(container);
   if (hiddenRoots.has(section.root)) return () => {};
   const storage = options.storage ?? localStorage;
-  const stored: Record<string, unknown> = {};
   let saved: unknown = null;
   try {
     saved = JSON.parse(storage.getItem(options.key) ?? 'null');
   } catch {
     // Unreadable data is ignored and overwritten on the next save.
   }
-  const paths = walk(section);
-  if (saved && typeof saved === 'object') {
-    const values = saved as Record<string, unknown>;
-    for (const [path, entry] of paths) {
-      if (Object.hasOwn(values, path) && accepts(entry, values[path])) {
-        load(entry, values[path], false);
-        stored[path] = copy(entry.read());
-      }
-    }
-  }
+  /** Saved values whose control hasn't been added yet, by path. */
+  const waiting = new Map(Object.entries(saved && typeof saved === 'object' ? saved : {}));
+  /** What the user changed, by path. */
+  const edited = new Map<string, unknown>();
+  const known = new Map<string, Entry>();
+  const restore = (entry: Entry, path: string): void => {
+    known.set(path, entry);
+    if (!waiting.has(path)) return;
+    const value = waiting.get(path);
+    waiting.delete(path);
+    if (!accepts(entry, value)) return;
+    load(entry, value, false);
+    edited.set(path, copy(entry.read()));
+  };
+  for (const [path, entry] of walk(section)) restore(entry, path);
+  section.arrivals.add(restore);
   // Sections that show the values (scene marks, Reset buttons) see the restored ones.
   container.refresh();
   // One save per task: `reset` commits every control, which would otherwise save each time.
   let queued = false;
-  return onFinishChange(container, (_value, path) => {
-    const entry = paths.get(path) ?? walk(section).get(path);
+  const off = onFinishChange(container, (_value, path) => {
+    const entry = known.get(path);
     if (!entry) return;
-    if (!changed(entry)) delete stored[path];
-    else stored[path] = copy(entry.read());
+    if (changed(entry)) edited.set(path, copy(entry.read()));
+    else edited.delete(path);
     if (queued) return;
     queued = true;
     queueMicrotask(() => {
       queued = false;
       try {
-        storage.setItem(options.key, JSON.stringify(stored));
+        const all = Object.fromEntries([...waiting, ...edited]);
+        storage.setItem(options.key, JSON.stringify(all));
       } catch (error) {
         report(error);
       }
     });
   });
+  return () => {
+    off();
+    section.arrivals.delete(restore);
+  };
 }

@@ -1,7 +1,7 @@
 import { mount } from '../core/control.js';
+import { internals } from '../core/registry.js';
 import { adopt } from '../core/styles.js';
 import type { Container } from '../core/types.js';
-import { internals } from '../core/types.js';
 
 // A row, so a folder's inset runs on through it, holding a hairline. At the top of the panel that
 // inset is drawn by the rows themselves, so there it is part of it only between two rows; next to a

@@ -67,18 +67,25 @@ export interface Child {
 
 export type FinishListener = (value: unknown, path: string) => void;
 
+export type ArrivalListener = (entry: Entry, path: string) => void;
+
 export interface ContainerInternals {
   readonly root: ShadowRoot;
   readonly signal: AbortSignal;
   /** The element rows and folders are appended to. */
   readonly body: HTMLElement;
   readonly children: Set<Child>;
-  /** Folder title, or `''` for a panel. */
+  /** The folder's part of a path: its `key`, by default its title. `''` for a panel. */
   readonly name: string;
+  readonly title: string;
   /** Listeners from the free `onFinishChange(container, cb)`. */
   readonly finish: Set<FinishListener>;
   /** Runs `finish` here and in every container above, with paths relative to each. */
   finished(value: unknown, path: string): void;
+  /** Listeners for value controls added here or in a folder below. */
+  readonly arrivals: Set<ArrivalListener>;
+  /** Runs `arrivals` here and in every container above, with paths relative to each. */
+  arrived(entry: Entry, path: string): void;
 }
 
 /** What the state functions (`persist`, `changes`, `reset`) see of a value control. */
@@ -106,36 +113,4 @@ export interface Entry {
    * without, it is disabled. `undefined` ends it and shows the bound value again.
    */
   drive(value: unknown, edit?: (value: unknown) => void): void;
-}
-
-/** Shadow roots of panels built with `hidden`: `persist` leaves them alone. */
-export const hiddenRoots: WeakSet<ShadowRoot> = new WeakSet();
-
-const registry = new WeakMap<Container, ContainerInternals>();
-
-/** What `search` matches a row by: its label and property name. Folder titles come from the tree. */
-export const names: WeakMap<Element, string> = new WeakMap();
-/** What else pauses with a panel's toolbar (a playing journey), by the panel's root. */
-export const pausers: WeakMap<
-  ShadowRoot,
-  Set<(paused: boolean) => void>
-> = /* @__PURE__ */ new WeakMap();
-/** Rows that describe or divide the rows around them, so they step aside while a search is typed. */
-export const asides: WeakSet<Element> = /* @__PURE__ */ new WeakSet();
-
-/** Value controls, for the state functions. */
-export const entries: WeakMap<Child, Entry> = new WeakMap();
-
-export function sectionOf(child: Child): ContainerInternals | undefined {
-  return registry.get(child as Container);
-}
-
-export function internals(container: Container): ContainerInternals {
-  const value = registry.get(container);
-  if (!value) throw new Error('vippa: not a panel or folder, or already disposed');
-  return value;
-}
-
-export function setInternals(container: Container, value: ContainerInternals): void {
-  registry.set(container, value);
 }

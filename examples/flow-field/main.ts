@@ -34,6 +34,7 @@ import {
   select,
   text,
   toolbar,
+  webgpuTimer,
 } from '../../src/index.ts';
 import { type Journey, live, type Scene } from '../../src/live.ts';
 import { DRAW_SIZE, FADE, PARTICLES, SHOW, UPDATE, UPDATE_SIZE } from './shaders.ts';
@@ -381,14 +382,14 @@ const l = live(
     icons: { scenes: icon(Sparkles), journeys: icon(Route), sounds: icon(AudioLines) },
   },
 );
-// After live(), so the sound settings are restored too.
 persist(p, { key: 'vippa-flow-field' });
 // With a named palette, the colors are that palette's, whatever was saved.
 applyPalette();
 p.refresh();
-// With the device, the monitor times the GPU passes too: the particle step as compute, the
+// With a timer for the device, the monitor times the GPU passes too: the particle step as compute, the
 // drawing as render. The frame loop reports its CPU time with begin() and end().
-const monitor = fps(p, { open: false, icon: icon(Gauge), device });
+const timer = webgpuTimer(device);
+const monitor = fps(p, { open: false, icon: icon(Gauge), gpu: timer });
 actions(p);
 
 // --- Field ---------------------------------------------------------------
@@ -711,7 +712,7 @@ function draw(device: GPUDevice): (dt: number) => void {
     device.queue.writeBuffer(stepBuffer, 0, stepData);
     reset = 0;
     const encoder = device.createCommandEncoder();
-    const sim = encoder.beginComputePass({ timestampWrites: monitor.timestampWrites('compute') });
+    const sim = encoder.beginComputePass({ timestampWrites: timer.timestampWrites('compute') });
     sim.setPipeline(step);
     sim.setBindGroup(0, stepGroups[current] as GPUBindGroup);
     sim.dispatchWorkgroups(Math.ceil(count / 64));
@@ -728,7 +729,7 @@ function draw(device: GPUDevice): (dt: number) => void {
       colorAttachments: [
         { view: (picture as GPUTexture).createView(), loadOp: 'load', storeOp: 'store' },
       ],
-      timestampWrites: monitor.timestampWrites('render'),
+      timestampWrites: timer.timestampWrites('render'),
     });
     pass.setPipeline(fade);
     pass.setBindGroup(0, fadeGroup);

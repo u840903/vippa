@@ -463,3 +463,17 @@ entries first.
 - **Choice:** the same `divider(parent)`, by CSS alone: at the top of the panel it is part of the inset only between two rows; next to a section, or first or last, it is the line on the panel's own background, with the same space above and below. Rows on its other side round off their inset as they do next to a section.
 - **Source:** owner, on seeing the lines in landning's panel.
 - **Trade-off:** a divider's look depends on its neighbours, so adding a row next to one changes it.
+
+## D66: Stable folder keys, `persist` in any order, GPU timers as arguments, and handles that only offer what works
+
+- **Question:** the owner asked what to change in the API while breaking it is cheap. Folder titles were part of every path, so renaming a section lost its saved values. `persist` had to come after the controls and `live()`, and `actions` after that, which only the docs said. Every `fps()` user bundled both GPU timers. `preset` and `readout` returned a full `Control` whose callbacks never fired. `live().set(name)` and `sound(name, true)` read as something else.
+- **Choice:** `folder(parent, title, { key })`, by default the title: paths use the key, while search and button labels use the title. `persist` listens for controls being added and gives each its saved value once, so a section built again keeps what the code has now; saved values no control has asked for stay in storage. `webgpuTimer(device)` and `webglTimer(gl)` make timers for `fps(p, { gpu })`, as spaces are passed to `color`; `timestampWrites()` lives on the first and `time()` (was `monitor.gpu()`) on the second. `preset` fires `onChange` and `onFinishChange` with the name when the user picks an option, after its values are set; `readout` returns a smaller handle. `setScene`, `playSound` and `stopSound` replace `set` and `sound`. `NumberOptions` and the preset option types are exported.
+- **Source:** owner, all in one breaking release (0.16.0).
+- **Trade-off:** pieces that time WebGPU passes need two changed lines when they move to 0.16. Saved values of removed controls are never cleaned up. `live()` still comes after the controls its scenes name, since it checks their paths when called.
+
+## D67: `fps` takes a `target` rate
+
+- **Question:** creation 002 landning draws 60 frames a second on a 120 Hz screen on purpose, putting the time into the picture. The Performance section measured it against the display's 8.3 ms, so a healthy 60 fps showed red.
+- **Choice:** `fps(parent, { target })`, a function giving the current rate: the budget, the graph's dashed line and the full FPS bar follow the lower of it and the display's rate. A function, since landning only aims for 60 while its quality is automatic; not a plain number as well, to keep within the size budget.
+- **Source:** owner, from a screenshot of the section.
+- **Trade-off:** the rate a dropped frame is judged by follows the target too, so a refresh the page misses between two of the app's frames is no longer marked.

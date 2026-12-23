@@ -1,55 +1,14 @@
 import { folder } from '../controls/folder.js';
 import { accepts, copy, load, onFinishChange, same, walk } from '../controls/state.js';
 import { report } from '../core/control.js';
-import { adopt } from '../core/styles.js';
+import { internals } from '../core/registry.js';
 import type { Child, Entry, Folder, Panel } from '../core/types.js';
-import { internals } from '../core/types.js';
-import { fail } from './compile.js';
+import { canSet, fail } from './compile.js';
+import { row } from './row.js';
 import type { Scene } from './types.js';
-
-const CSS = `/*rg:scenes*/.rg-scene{display:flex;align-items:center;gap:8px;width:calc(100% - 8px);margin:0 4px;padding:6px 10px 6px 6px;border:0;border-radius:6px;background:0 0;color:var(--fg);text-align:left;cursor:pointer;transition:background .15s}
-@media (hover:hover){.rg-scene:hover{background:var(--f)}}
-.rg-scene:focus-visible{outline:1px solid var(--a);outline-offset:-1px}
-.rg-scene>span{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
-.rg-scene b{font-weight:500}
-.rg-scene small{font-size:10.5px;line-height:1.35;color:var(--mu)}
-.rg-scene svg{flex:none;width:12px;height:12px;fill:none;stroke:var(--mu);stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
-.rg-scene[aria-checked=true] b,.rg-scene[aria-current=true] b{color:var(--a)}
-.rg-scene[aria-checked=true] svg,.rg-scene[aria-current=true] svg{visibility:visible;stroke:var(--a)}`;
-
-// Lucide's check icon (ISC license).
-export const CHECK = 'M20 6 9 17l-5-5';
-
-/** A row like a scene's: a button with a name, a description, and a check mark. */
-export function row(parent: HTMLElement, name: string, description?: string): HTMLButtonElement {
-  const el = document.createElement('button');
-  el.type = 'button';
-  el.className = 'rg-scene';
-  const text = document.createElement('span');
-  const title = document.createElement('b');
-  title.textContent = name;
-  text.append(title);
-  if (description) {
-    const desc = document.createElement('small');
-    desc.textContent = description;
-    text.append(desc);
-  }
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.setAttribute('aria-hidden', 'true');
-  icon.appendChild(document.createElementNS(icon.namespaceURI, 'path')).setAttribute('d', CHECK);
-  el.append(text, icon);
-  parent.append(el);
-  return el;
-}
-
-/** Adds a row section's styles to the panel. */
-export const rowStyles = (panel: Panel): void => adopt(internals(panel).root, 'scenes', CSS);
 
 export interface SceneSection {
   readonly box: Folder | null;
-  /** A user's click: ends a journey, sets the scene's values as user edits, makes it Reset's target. */
-  apply(name: string): void;
   /** From code: sets the scene's values silently; nothing is saved and Reset doesn't move. */
   set(name: string): void;
   /** The scene the values match, if any. */
@@ -58,9 +17,6 @@ export interface SceneSection {
   readonly chosen: string | undefined;
   /** The value `path` has under scene `name`. */
   target(name: string, path: string, entry: Entry): unknown;
-  /** Whether some scene names `path`. */
-  names(path: string): boolean;
-  refresh(): void;
 }
 
 /**
@@ -85,7 +41,7 @@ export function sceneSection(
     for (const [path, value] of Object.entries(scene.values)) {
       const entry = paths.get(path);
       if (!entry) fail(`scene ${name} names ${path}, which no control has`);
-      if (path.startsWith('Sounds/') && !path.endsWith('/strength'))
+      if (!canSet(path))
         fail(`scene ${name} names ${path}; under Sounds/ only a strength can be set`);
       if (!accepts(entry as Entry, value))
         fail(`scene ${name} gives ${path} a value its control rejects`);
@@ -135,8 +91,8 @@ export function sceneSection(
       el.tabIndex = name === focusable ? 0 : -1;
     }
   };
+  /** A user's click: ends a journey, sets the scene's values as user edits, makes it Reset's target. */
   const apply = (name: string): void => {
-    check(name);
     interrupt();
     // Before the values change, so listeners such as `actions` see the new Reset target.
     choose(name);
@@ -153,10 +109,9 @@ export function sceneSection(
   if (names.length) {
     box = folder(panel, 'Scenes', { icon: options.icon, open: options.open });
     const inner = internals(box);
-    rowStyles(panel);
     inner.body.setAttribute('role', 'radiogroup');
     for (const [name, scene] of Object.entries(list)) {
-      const el = row(inner.body, name, scene.description);
+      const el = row(box, name, scene.description);
       el.setAttribute('role', 'radio');
       buttons.set(name, el);
       el.addEventListener('click', () => apply(name), { signal: inner.signal });
@@ -200,7 +155,6 @@ export function sceneSection(
 
   return {
     box,
-    apply,
     set(name) {
       check(name);
       interrupt();
@@ -212,7 +166,5 @@ export function sceneSection(
       return chosen;
     },
     target,
-    names: (path) => named.has(path),
-    refresh,
   };
 }

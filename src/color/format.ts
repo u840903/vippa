@@ -1,4 +1,5 @@
 import { type Color, colorsNamed, converter, getMode, parse } from 'culori/fn';
+import { trimmed } from '../core/decimals.js';
 import type { ColorValue, Format, Notation } from './types.js';
 
 /** A culori color object, loosely typed so channels can be read by name. */
@@ -68,13 +69,6 @@ const ch = (c: ColorObj, name: string): number => {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0;
 };
 
-/** `n.toFixed(d)` without trailing zeros and never `-0`. */
-export function fmt(n: number, d: number): string {
-  let s = n.toFixed(d);
-  if (s.includes('.')) s = s.replace(/\.?0+$/, '');
-  return s === '-0' ? '0' : s;
-}
-
 export const round = (n: number, d: number): number => Number(n.toFixed(d));
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 
@@ -90,7 +84,7 @@ const inside = (c: ColorObj): boolean =>
  * use the CSS Color 4 algorithm that culori's `toGamut` implements: a binary search on OKLCH
  * chroma that stops once the clipped color is within a deltaE OK of 0.02 (see DECISIONS.md).
  */
-export function mapInto(color: ColorObj, dest: 'rgb' | 'p3'): ColorObj {
+function mapInto(color: ColorObj, dest: 'rgb' | 'p3'): ColorObj {
   const clip = (c: ColorObj): ColorObj => {
     const out: ColorObj = { mode: dest, r: 0, g: 0, b: 0 };
     for (const k of ['r', 'g', 'b']) out[k] = clamp01(ch(c, k));
@@ -127,7 +121,7 @@ const SRGB = ['hex', 'named', 'rgb', 'hsl', 'hwb', 'number', 'object'];
 /** Serializes `color` in `format`. For objects, changes `target` in place and returns it. */
 export function serialize(color: ColorObj, format: Format, target?: object): ColorValue {
   const { notation, alpha } = format;
-  const a = fmt(alpha ? clamp01(color.alpha ?? 1) : 1, 3);
+  const a = trimmed(alpha ? clamp01(color.alpha ?? 1) : 1, 3);
   const gamut = notation === 'p3' ? 'p3' : SRGB.includes(notation) ? 'rgb' : '';
   const mapped = gamut ? mapInto(color, gamut) : color;
   const mode =
@@ -137,7 +131,7 @@ export function serialize(color: ColorObj, format: Format, target?: object): Col
         ? 'rgb'
         : notation;
   const c = convert(mapped, mode);
-  const v = (k: string, d: number, scale = 1): string => fmt(ch(c, k) * scale, d);
+  const v = (k: string, d: number, scale = 1): string => trimmed(ch(c, k) * scale, d);
   const bytes = ['r', 'g', 'b'].map((k) => byte(ch(c, k)));
   if (notation === 'number')
     return ((bytes[0] ?? 0) << 16) + ((bytes[1] ?? 0) << 8) + (bytes[2] ?? 0);

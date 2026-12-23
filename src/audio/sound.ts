@@ -1,5 +1,5 @@
-import type { Follow, Modifier, Sound, Voice } from '../live/types.js';
-import { type Analysis, analyse, RATE } from './analyse.js';
+import type { Modifier, Sound, Voice } from '../live/types.js';
+import { type Analysis, analyse, sampleAt } from './analyse.js';
 import type { AudioSource } from './types.js';
 
 /** One audio device for every sound, so they share a clock. */
@@ -43,7 +43,6 @@ export interface SoundOptions {
 export function sound(source: AudioSource, options: SoundOptions = {}): Sound {
   let loaded: Decoded | null = null;
   let loading: Promise<void> | null = null;
-  const series = (f: Exclude<Follow, 'onset'>): Float32Array | undefined => loaded?.analysis[f];
   return {
     modifiers: options.modifiers ?? [],
     load() {
@@ -66,14 +65,7 @@ export function sound(source: AudioSource, options: SoundOptions = {}): Sound {
       return loaded?.analysis.onsets ?? [];
     },
     signal(f, t) {
-      const s = series(f);
-      if (!s || t < 0) return 0;
-      const x = t * RATE;
-      const i = Math.floor(x);
-      const last = s.length - 1;
-      if (i >= last) return s[last] as number;
-      const w = x - i;
-      return (s[i] as number) * (1 - w) + (s[i + 1] as number) * w;
+      return loaded && t >= 0 ? sampleAt(loaded.analysis[f], t) : 0;
     },
     clock: () => (device?.state === 'running' ? device.currentTime : null),
     wake() {

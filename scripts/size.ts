@@ -72,63 +72,56 @@ const names = [
 ];
 const results = new Map<string, Measure>();
 for (const name of names) results.set(name, await measure(name));
+const get = (name: string): Measure => results.get(name) as Measure;
+/** Gzip bytes `name` adds over `base`. */
+const over = (name: string, base: string): number => get(name).gzip - get(base).gzip;
 
-console.table(
-  names.map((name) => {
-    const m = results.get(name) as Measure;
-    return { fixture: name, bytes: m.raw, gzip: m.gzip };
-  }),
-);
+console.table(names.map((name) => ({ fixture: name, bytes: get(name).raw, gzip: get(name).gzip })));
 
 const failures: string[] = [];
-const get = (name: string): Measure => results.get(name) as Measure;
+/** Fails when the bundle `name` contains one of `words`, a sign that `what` came along. */
+const forbid = (name: string, what: string, words: string[]): void => {
+  for (const word of words) {
+    if (get(name).code.includes(word)) failures.push(`${name} contains ${what} (${word})`);
+  }
+};
+const CULORI = ['oklab', 'lrgb'];
 
 if (get('empty').raw >= 100) failures.push(`empty is ${get('empty').raw} bytes, expected < 100`);
 
-const pn = get('panel-number').code;
-if (!pn.includes('/*rg:number*/')) failures.push('panel-number lacks the /*rg:number*/ marker');
+if (!get('panel-number').code.includes('/*rg:number*/'))
+  failures.push('panel-number lacks the /*rg:number*/ marker');
 for (const kind of MARKERS) {
-  if (kind !== 'number' && pn.includes(`/*rg:${kind}*/`)) {
-    failures.push(`panel-number contains /*rg:${kind}*/`);
-  }
+  if (kind !== 'number') forbid('panel-number', `the ${kind} code`, [`/*rg:${kind}*/`]);
 }
-if (pn.includes('share the path')) failures.push('panel-number contains the state functions');
-for (const word of ['oklab', 'lrgb']) {
-  if (pn.includes(word)) failures.push(`panel-number contains culori code (${word})`);
-}
-if (pn.includes('which no control has')) failures.push('panel-number contains live()');
-if (pn.includes('decodeAudioData')) failures.push('panel-number contains the audio code');
-// a piece with journeys but no sound bundles no audio code
-const lv = get('live').code;
-// mix() renders through an OfflineAudioContext, which the browser provides; a live
-// AudioContext or decoding means the audio code came along.
-for (const word of ['decodeAudioData', 'new AudioContext']) {
-  if (lv.includes(word)) failures.push(`live contains the audio code (${word})`);
-}
-for (const word of ['oklab', 'lrgb']) {
-  if (lv.includes(word)) failures.push(`live contains culori code (${word})`);
-}
+forbid('panel-number', 'the state functions', ['share the path']);
+forbid('panel-number', 'culori code', CULORI);
+forbid('panel-number', 'live()', ['which no control has']);
+forbid('panel-number', 'the audio code', ['decodeAudioData']);
+// A piece with journeys but no sound bundles no audio code. mix() renders through an
+// OfflineAudioContext, which the browser provides; a live AudioContext or decoding means the audio
+// code came along.
+forbid('live', 'the audio code', ['decodeAudioData', 'new AudioContext']);
+forbid('live', 'culori code', CULORI);
+// fps() alone carries neither GPU timer.
+forbid('extras', 'a GPU timer', ['timestamp-query', 'EXT_disjoint_timer_query']);
 
-const extrasCost = get('extras').gzip - get('panel-number').gzip;
+const extrasCost = over('extras', 'panel-number');
 console.log(`fps and state cost over panel-number: ${extrasCost} B gzip (budget 4096)`);
 console.log(
-  `actions cost over panel-number: ${get('actions').gzip - get('panel-number').gzip} B gzip (no budget)`,
+  `actions cost over panel-number: ${over('actions', 'panel-number')} B gzip (no budget)`,
 );
-console.log(
-  `search cost over panel-number: ${get('search').gzip - get('panel-number').gzip} B gzip (no budget)`,
-);
+console.log(`search cost over panel-number: ${over('search', 'panel-number')} B gzip (no budget)`);
 // Guidelines only: printed, never failing the run.
-const liveCost = get('live').gzip - get('panel-number').gzip;
+const liveCost = over('live', 'panel-number');
 console.log(`live() over panel-number: ${liveCost} B gzip (guideline 8704)`);
-console.log(
-  `sound() over live(): ${get('live-audio').gzip - get('live').gzip} B gzip (guideline 3072)`,
-);
-console.log(`loadAudio core: ${get('audio').gzip - get('empty').gzip} B gzip (guideline 2048)`);
+console.log(`sound() over live(): ${over('live-audio', 'live')} B gzip (guideline 3072)`);
+console.log(`loadAudio core: ${over('audio', 'empty')} B gzip (guideline 2048)`);
 if (extrasCost > 4096) failures.push(`fps and state add ${extrasCost} B gzip, budget 4096`);
 const BASIC_BUDGET = 7168;
 if (get('basic').gzip > BASIC_BUDGET)
   failures.push(`basic is ${get('basic').gzip} B gzip, budget ${BASIC_BUDGET}`);
-const colorCost = get('color-all').gzip - get('panel-only').gzip;
+const colorCost = over('color-all', 'panel-only');
 const COLOR_BUDGET = 14080;
 console.log(`color cost over panel: ${colorCost} B gzip (budget ${COLOR_BUDGET})`);
 if (colorCost > COLOR_BUDGET)

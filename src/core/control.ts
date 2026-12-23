@@ -1,6 +1,6 @@
 import { unwatch, type Watched, watch } from './listen.js';
-import type { Child, Container, Control } from './types.js';
-import { asides, entries, internals, names } from './types.js';
+import { asides, entries, internals, names } from './registry.js';
+import type { Child, Container, Control, Entry } from './types.js';
 
 export interface RenderContext<V> {
   readonly id: string;
@@ -56,10 +56,11 @@ export function mount(parent: Container, el: HTMLElement, aside = false): () => 
   return dispose;
 }
 
-export function fire<V>(callbacks: Set<(value: V) => void>, value: V): void {
+/** Calls every callback with `args`; one that throws is reported and the rest still run. */
+export function fire<A extends unknown[]>(callbacks: Set<(...args: A) => void>, ...args: A): void {
   for (const cb of [...callbacks]) {
     try {
-      cb(value);
+      cb(...args);
     } catch (error) {
       report(error);
     }
@@ -211,10 +212,11 @@ export function createControl<V>(
       parentInternals.children.delete(handle);
     },
   };
+  parentInternals.children.add(handle);
   if (!more.stateless) {
     // Color objects are changed in place, so keep a copy of their channels.
     const start = initial && typeof initial === 'object' ? { ...initial } : initial;
-    entries.set(handle, {
+    const entry: Entry = {
       name,
       obj,
       start,
@@ -252,8 +254,9 @@ export function createControl<V>(
           renderer.update(value as V);
         }
       },
-    });
+    };
+    entries.set(handle, entry);
+    parentInternals.arrived(entry, name);
   }
-  parentInternals.children.add(handle);
   return handle;
 }

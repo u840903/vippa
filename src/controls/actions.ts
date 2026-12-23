@@ -1,7 +1,8 @@
 import { report } from '../core/control.js';
+import { internals, sectionOf } from '../core/registry.js';
 import { adopt } from '../core/styles.js';
 import type { Child, Container, Panel } from '../core/types.js';
-import { internals, sectionOf } from '../core/types.js';
+import { watchRows } from '../core/watch-rows.js';
 import { hooks, moved, onFinishChange, reset, values, walk } from './state.js';
 
 const CSS = `/*rg:actions*/.rg-undo{flex:none;height:20px;padding:0 6px;border:0;border-radius:4px;background:0 0;color:var(--mu);font-size:10.5px;font-weight:500;cursor:pointer;transition:color .15s,background .15s}
@@ -97,7 +98,7 @@ export function actions(panel: Panel): Actions {
         };
         let timer = 0;
         const b: SectionButtons = {
-          copy: button(COPY, all ? 'Copy all values' : `Copy values in ${sec.name}`, async () => {
+          copy: button(COPY, all ? 'Copy all values' : `Copy values in ${sec.title}`, async () => {
             clearTimeout(timer);
             const live = all ? hooks.get(root) : undefined;
             timer = await toClipboard(live ? live.copy() : values(owner), (done) => {
@@ -105,7 +106,7 @@ export function actions(panel: Panel): Actions {
               b.copy.classList.toggle('rg-done', done);
             });
           }),
-          reset: button(RESET, all ? 'Reset all' : `Reset ${sec.name}`, () => {
+          reset: button(RESET, all ? 'Reset all' : `Reset ${sec.title}`, () => {
             resetting = true;
             try {
               reset(owner);
@@ -133,12 +134,8 @@ export function actions(panel: Panel): Actions {
   };
 
   const off = onFinishChange(panel, refresh);
-  // Sections and controls added later get their buttons too. Mutations inside section
-  // headers are this function's own buttons, so they don't count.
-  const observer = new MutationObserver((records) => {
-    if (records.some((r) => !(r.target as Element).closest('summary'))) refresh();
-  });
-  observer.observe(body, { childList: true, subtree: true });
+  // Sections and controls added later get their buttons too.
+  const unwatch = watchRows(body, refresh);
   refresh();
 
   const child: Child = { refresh, dispose: () => handle.dispose() };
@@ -148,7 +145,7 @@ export function actions(panel: Panel): Actions {
       if (disposed) return;
       disposed = true;
       off();
-      observer.disconnect();
+      unwatch();
       for (const b of added.values()) {
         b.copy.remove();
         b.reset.remove();

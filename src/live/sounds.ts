@@ -31,8 +31,7 @@ export interface SoundView {
 }
 
 /** The folder key of modifier `i`: its number and target, `/` shown as `·`. */
-export const modKey = (i: number, target: string): string =>
-  `${i + 1} ${target.replaceAll('/', '·')}`;
+const modKey = (i: number, target: string): string => `${i + 1} ${target.replaceAll('/', '·')}`;
 
 /**
  * The Sounds section: one folder per sound, with a play/stop button (an action, never saved),

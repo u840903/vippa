@@ -185,9 +185,11 @@ export interface Live {
   /** Loads a journey without playing it, at its start, for `at()`. */
   cue(name: string): void;
   /** Sets a scene quietly: not saved, and Reset doesn't move. */
-  set(scene: string): void;
-  /** Starts or stops a sound on its own. */
-  sound(name: string, play: boolean): void;
+  setScene(name: string): void;
+  /** Plays a sound on its own, looping. */
+  playSound(name: string): void;
+  /** Stops a sound playing on its own. */
+  stopSound(name: string): void;
   /** A sound's signals now (zeros while it isn't playing). */
   signal(name: string): Signals;
   /** Renders the cued journey's sounds for `seconds`, for a render's audio track. */

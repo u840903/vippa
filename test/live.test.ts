@@ -148,6 +148,15 @@ describe('journeys', () => {
     expect(storage.store.get('k')).toBeUndefined();
   });
 
+  test('persist() before live() restores the sound settings too', () => {
+    const { p } = setup();
+    const storage = memory();
+    storage.store.set('k', JSON.stringify({ 'Sounds/Hum/strength': 0.4 }));
+    persist(p, { key: 'k', storage });
+    live(p, { sounds: { Hum: fake().s } });
+    expect(q<HTMLInputElement>(row(p, 'strength'), '.rg-num').value).toBe('0.4');
+  });
+
   test('an end that matches a scene checks it', async () => {
     const { p } = setup();
     const l = live(p, {
@@ -382,7 +391,7 @@ describe('sounds', () => {
     const { s } = fake({ modifiers: [pushTwist()], level: () => 1 });
     const l = live(p, { sounds: { Hum: s } });
     expect(l.frame(0.1).of(params).twist).toBe(1);
-    l.sound('Hum', true);
+    l.playSound('Hum');
     expect(l.frame(0.1).of(params).twist).toBeCloseTo(3, 5);
     expect(params.twist).toBe(1);
     expect(q<HTMLInputElement>(row(p, 'twist'), 'input[type=range]').value).toBe('1');
@@ -395,7 +404,7 @@ describe('sounds', () => {
     const { p, params } = setup();
     const { s } = fake({ modifiers: [pushTwist({ amount: 20 })], level: () => 1 });
     const l = live(p, { sounds: { Hum: s } });
-    l.sound('Hum', true);
+    l.playSound('Hum');
     expect(l.frame(0.1).of(params).twist).toBe(10);
     type(p, 'strength', 0.05);
     expect(l.frame(0.1).of(params).twist).toBeCloseTo(2, 5);
@@ -424,8 +433,8 @@ describe('sounds', () => {
       ],
     });
     const l = live(p, { sounds: { A: s, B: t } });
-    l.sound('A', true);
-    l.sound('B', true);
+    l.playSound('A');
+    l.playSound('B');
     const v = l.frame(0.1).of(params);
     expect(v.speed).toBeCloseTo(1 * 2 + 1, 5);
     expect(v.twist).toBeCloseTo(1 + (9 - 1) * 0.5, 5);
@@ -438,7 +447,7 @@ describe('sounds', () => {
       modifiers: [pushTwist({ follows: 'onset', amount: 4, attack: 0, release: 0.5 })],
     });
     const l = live(p, { sounds: { Hit: s } });
-    l.sound('Hit', true);
+    l.playSound('Hit');
     expect(l.frame(0.25).of(params).twist).toBe(1);
     expect(l.frame(0.5).of(params).twist).toBeCloseTo(1 + 4 * 0.5, 5);
   });
@@ -447,7 +456,7 @@ describe('sounds', () => {
     const { p } = setup();
     const { s } = fake({ modifiers: [pushTwist()], level: () => 1 });
     const l = live(p, { sounds: { Hum: s } });
-    l.sound('Hum', true);
+    l.playSound('Hum');
     l.frame(0.1);
     expect(p.root.querySelector('.rg-note')?.textContent).toBe('→ Field/twist  +2.00');
   });
@@ -462,7 +471,7 @@ describe('sounds', () => {
       sounds: { Hum: s },
       journeys: { J: { seconds: 2, keyframes: [], sounds: [{ sound: 'Hum', from: 1 }] } },
     });
-    l.sound('Hum', true);
+    l.playSound('Hum');
     await l.play('J');
     expect(l.frame(0.5).of(params).speed).toBe(1); // before `from`
     expect(l.frame(1).of(params).speed).toBeCloseTo(2, 5);
@@ -499,7 +508,7 @@ describe('sounds', () => {
       sounds: { Hum: s },
       journeys: { J: { seconds: 5, keyframes: [{ at: 0, values: { 'Field/speed': 2 } }] } },
     });
-    l.sound('Hum', true);
+    l.playSound('Hum');
     await l.play('J');
     expect(l.frame(0.1).of(params).twist).toBeCloseTo(3, 5);
     l.pause();
@@ -512,7 +521,7 @@ describe('sounds', () => {
     let clock = 0;
     s.clock = () => clock;
     const l = live(p, { sounds: { Hum: s } });
-    l.sound('Hum', true);
+    l.playSound('Hum');
     clock += 0.5;
     l.frame(0.5);
     expect(calls.plays).toHaveLength(1);
@@ -521,7 +530,7 @@ describe('sounds', () => {
     clock += 0.1;
     l.frame(0.1);
     expect(calls.gains.at(-1)).toBe(0.3);
-    l.sound('Hum', false);
+    l.stopSound('Hum');
     expect(calls.stops).toBe(1);
   });
 
@@ -559,7 +568,7 @@ describe('sounds', () => {
     const l = live(p, { sounds: { Hum: s } });
     persist(p, { key: 'k', storage });
     type(p, 'amount', 3);
-    l.sound('Hum', true);
+    l.playSound('Hum');
     expect(l.frame(0.1).of(params).twist).toBeCloseTo(4, 5);
     await Promise.resolve();
     expect(JSON.parse(storage.store.get('k') ?? '{}')).toEqual({
@@ -641,10 +650,10 @@ describe('review fixes', () => {
     const kick2 = fake();
     for (const f of [kick, kick2]) f.s.clock = () => 0; // a running clock, so voices start
     const l = live(p, { sounds: { kick: kick.s, kick2: kick2.s } });
-    l.sound('kick', true);
-    l.sound('kick2', true);
+    l.playSound('kick');
+    l.playSound('kick2');
     l.frame(0.1);
-    l.sound('kick', false);
+    l.stopSound('kick');
     l.frame(0.1);
     expect(kick.calls.stops).toBe(1);
     expect(kick2.calls.stops).toBe(0);

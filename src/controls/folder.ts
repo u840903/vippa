@@ -1,7 +1,7 @@
-import { createSection, emit } from '../core/panel.js';
+import { createContainer } from '../core/container.js';
+import { internals } from '../core/registry.js';
 import { adopt } from '../core/styles.js';
-import type { Child, Container, FinishListener, Folder } from '../core/types.js';
-import { internals, setInternals } from '../core/types.js';
+import type { Container, Folder } from '../core/types.js';
 
 const CSS = `/*rg:folder*/.rg-folder>summary{font-weight:600}
 .rg-row+.rg-folder{margin-top:6px}
@@ -11,52 +11,18 @@ const CSS = `/*rg:folder*/.rg-folder>summary{font-weight:600}
 /**
  * Creates a collapsible group inside `parent`. `icon` is an element shown before the title,
  * such as `icon(Waves)` from `vippa/icon`. With `header: false` the group has no title bar and
- * is always open: its controls sit in the same inset as an open group's.
+ * is always open: its controls sit in the same inset as an open group's. `key` is its part of its
+ * controls' paths, by default `title`: with one, the title can change and saved values, scenes and
+ * journeys still find the controls.
  */
 export function folder(
   parent: Container,
   title: string,
-  options: { open?: boolean; icon?: Element; header?: boolean } = {},
+  options: { open?: boolean; icon?: Element; header?: boolean; key?: string } = {},
 ): Folder {
-  const parentInternals = internals(parent);
-  const { root } = parentInternals;
+  const section = internals(parent);
+  const { root } = section;
   adopt(root, 'folder', CSS);
-  const controller = new AbortController();
-  const children = new Set<Child>();
-  const finish = new Set<FinishListener>();
-  const { details, body } = createSection('rg-folder', title, options);
-
-  let disposed = false;
-  const handle: Folder = {
-    element: details,
-    open(flag = true) {
-      details.open = flag;
-    },
-    refresh() {
-      for (const c of [...children]) c.refresh();
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      for (const c of [...children]) c.dispose();
-      controller.abort();
-      details.remove();
-      parentInternals.children.delete(handle);
-    },
-  };
-  setInternals(handle, {
-    root,
-    signal: controller.signal,
-    body,
-    children,
-    name: title,
-    finish,
-    finished(value, path) {
-      emit(finish, value, path);
-      parentInternals.finished(value, `${title}/${path}`);
-    },
-  });
-  parentInternals.children.add(handle);
-  parentInternals.body.append(details);
-  return handle;
+  return createContainer(root, 'rg-folder', title, options, (element) => ({ element }), section)
+    .handle;
 }
