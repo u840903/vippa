@@ -151,7 +151,7 @@ function frame(dt: number) {
 
 - **Pause.** `pause: (paused) => …` is called with `true` to pause and `false` to play, since only your loop can stop itself. Space toggles it too, except while typing in a field. A journey that was playing pauses with it and resumes on Play.
 - **Fullscreen.** `fullscreen: true` toggles fullscreen for the page. The button doesn't show where the browser has no fullscreen (iPhone Safari).
-- **Hide.** `hide: true` hides the whole panel, title included. Hovering where the title was shows it while the pointer stays; a click or tap there brings it back. Remembered for the page.
+- **Hide.** `hide: true` hides the whole panel, title included, and turns into Show. Hovering where the title was shows the panel while the pointer stays; Show, or a click or tap on the title, brings it back. Remembered for the page.
 
 It returns `{ element, paused, pause(flag?), dispose() }`.
 

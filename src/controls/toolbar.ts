@@ -46,6 +46,7 @@ const FULL =
   'M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3';
 const SMALL =
   'M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3';
+const SHOW = 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z';
 const HIDE =
   'M2 2l20 20M6.7 6.7C3.9 8.5 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5M10 5.2c.6-.1 1.3-.2 2-.2 6.4 0 10 7 10 7a18 18 0 0 1-2.2 3.2';
 
@@ -125,12 +126,14 @@ export function toolbar(panel: Panel, options: ToolbarOptions): Toolbar {
     const key = `vippa-hidden:${location.pathname}:${summary.textContent}`;
     const hide = (flag: boolean): void => {
       details.classList.toggle('rg-gone', flag);
+      b.set(flag ? 'Show' : 'Hide', flag ? SHOW : HIDE);
+      b.el.setAttribute('aria-pressed', String(flag));
       try {
         if (flag) localStorage.setItem(key, '1');
         else localStorage.removeItem(key);
       } catch {}
     };
-    add('Hide', HIDE, () => hide(true));
+    const b = add('Hide', HIDE, () => hide(!details.classList.contains('rg-gone')));
     let stored = false;
     try {
       stored = localStorage.getItem(key) === '1';

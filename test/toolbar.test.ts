@@ -99,6 +99,18 @@ describe('toolbar', () => {
     expect(f.element.checkVisibility()).toBe(true);
   });
 
+  test('Hide is a toggle: pressed again, it shows the panel', () => {
+    const p = makePanel();
+    const t = toolbar(p, { hide: true });
+    const b = t.element.querySelector('button') as HTMLButtonElement;
+    const details = p.root.querySelector('details') as HTMLDetailsElement;
+    b.click();
+    expect(b.textContent).toBe('Show');
+    b.click();
+    expect(b.textContent).toBe('Hide');
+    expect(details.classList.contains('rg-gone')).toBe(false);
+  });
+
   test('hovering a hidden panel shows it while the pointer stays', async () => {
     const p = makePanel();
     const f = folder(p, 'Field');
