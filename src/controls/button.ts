@@ -3,7 +3,7 @@ import { isTextEntry } from '../core/isolation.js';
 import { adopt } from '../core/styles.js';
 import type { ButtonControl, Container, KeysOf } from '../core/types.js';
 
-const CSS = `/*rg:button*/.rg-btn{flex:1;display:flex;align-items:center;justify-content:space-between;height:22px;padding:0 4px 0 8px;background:light-dark(#fff,#242427);border:0;border-radius:6px;font-weight:500;cursor:pointer;box-shadow:inset 0 0 0 1px light-dark(#0000001a,#ffffff0a),inset 0 1px light-dark(#fff,#ffffff0d),0 1px 2px #00000014;transition:background .15s}
+export const BUTTON_CSS: string = `/*rg:button*/.rg-btn{flex:1;display:flex;align-items:center;justify-content:space-between;height:22px;padding:0 4px 0 8px;background:light-dark(#fff,#242427);border:0;border-radius:6px;font-weight:500;cursor:pointer;box-shadow:inset 0 0 0 1px light-dark(#0000001a,#ffffff0a),inset 0 1px light-dark(#fff,#ffffff0d),0 1px 2px #00000014;transition:background .15s}
 @media (hover:hover){.rg-btn:hover:not(:disabled){background:light-dark(#f4f4f5,#2c2c30)}}
 .rg-btn:disabled{opacity:.4;cursor:default}
 .rg-btn kbd{display:grid;place-items:center;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:4px;background:var(--bg);box-shadow:inset 0 -1px 0 var(--l);font:inherit;font-size:9.5px;font-weight:500;line-height:1;color:var(--mu)}`;
@@ -27,7 +27,7 @@ export function button<T extends object, K extends KeysOf<T, () => unknown>>(
     'button',
     null,
     (widget, ctx) => {
-      adopt(ctx.root, 'button', CSS);
+      adopt(ctx.root, 'button', BUTTON_CSS);
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'rg-btn';

@@ -55,7 +55,7 @@ pnpm add vippa
 | `preset(parent, obj, key, { options, label? })` | `string` | A drop-down of named sets of values, such as palettes or places: `{ Rome: { lat: 41.9, lon: 12.5 } }`, by path relative to `parent`. Picking one sets each value as a user edit, so `persist` saves it and Reset puts it back. The menu shows the option the values match, however they got there, or Custom; `obj[key]` gets that name. An option can be a function of the current values, or async (compared with its last result), and `{ values, match }` compares only the paths in `match` |
 | `note(parent, text)` | nothing | A line of muted text, such as a hint about keys; line breaks are kept |
 | `divider(parent)` | nothing | A thin line between groups of rows |
-| `readout(parent, obj, key, { label?, format? })` | any | The value as text at the right of its row, read-only, for data the piece works out, such as a date or a position. Numbers keep up to three decimals; `format` gives your own text. Call `listen()` to follow it. `persist`, Copy and Reset leave it out |
+| `readout(parent, obj, key, { label?, format? })` | any | A tile with the label above the value, read-only, for data the piece works out, such as a date or a position. Numbers keep up to three decimals; `format` gives your own text. Readouts sit two to a line at the bottom of their section, whatever order you add them in. Call `listen()` to follow it. `persist`, Copy and Reset leave it out |
 | `color(parent, obj, key, { spaces?, label? })` | color | From `vippa/color`; see below |
 
 `note` returns `{ element, set(text), dispose() }`. It holds no value, so `persist` and `changes` skip it, and `search` hides it while a search is typed.
@@ -144,6 +144,16 @@ function frame(dt: number) {
 - **Copy.** While `live()` is in use, the panel's Copy groups the values by where they belong: the scene and your changes over it, each sound's changed settings, and a paused journey's trial values with the moment and keyframe they are near.
 - **Sections.** `live(panel, def, { open: { journeys: false } })` starts a section closed; all start open by default. `live().sections` gives the Journeys, Scenes and Sounds sections it made as folders, to open, close or remove like your own.
 - **Size.** A piece without sounds bundles no audio code: `vippa/live` never imports `vippa/audio`.
+
+### Toolbar
+
+`toolbar(panel, { pause?, fullscreen?, hide? })` adds a row of buttons under the panel title, above everything else, in a section with no heading. Each button shows only when its option is given:
+
+- **Pause.** `pause: (paused) => …` is called with `true` to pause and `false` to play, since only your loop can stop itself. Space toggles it too, except while typing in a field. A journey that was playing pauses with it and resumes on Play.
+- **Fullscreen.** `fullscreen: true` toggles fullscreen for the page. The button doesn't show where the browser has no fullscreen (iPhone Safari).
+- **Hide.** `hide: true` hides the whole panel, title included, and turns into Show. Hovering where the title was shows the panel while the pointer stays; Show, or a click or tap on the title, brings it back. Remembered for the page.
+
+It returns `{ element, paused, pause(flag?), dispose() }`.
 
 ### Search
 
