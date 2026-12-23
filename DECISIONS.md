@@ -456,3 +456,10 @@ entries first.
 - **Choice:** `toolbar(panel, { pause?, fullscreen?, hide? })`, a section with no heading kept first in the panel with CSS `order`, holding one row of buttons, each shown only when asked for. Pause calls the piece back (vippa can't stop its loop), toggles with Space outside text fields, and pauses a playing journey through a hook `live()` registers, resuming it only if Pause stopped it. Fullscreen uses the Fullscreen API and isn't shown without it. Hide makes the whole panel invisible, title row included, leaving the title row's area to hover: hovering peeks, a click brings the panel back, and the state is kept in `localStorage` per page and panel title.
 - **Source:** the owner, through the landning session: first header buttons, then an inset row, then a normal section with no heading. A function rather than panel options, like `search` and `actions`, so panels without it bundle none of it.
 - **Trade-off:** Space is taken while a toolbar has Pause; a piece with its own Space shortcut should drop it. Hide's hover peek needs a pointer; on touch, a tap brings the panel back.
+
+## D65: `divider` between sections is only the line
+
+- **Question:** creation 002 landning groups its panel's sections (the sky, the water, the camera) with dividers. At the top of the panel each drew a dark box round its line, since a row there gets the inset's background.
+- **Choice:** the same `divider(parent)`, by CSS alone: at the top of the panel it is part of the inset only between two rows; next to a section, or first or last, it is the line on the panel's own background, with the same space above and below. Rows on its other side round off their inset as they do next to a section.
+- **Source:** owner, on seeing the lines in landning's panel.
+- **Trade-off:** a divider's look depends on its neighbours, so adding a row next to one changes it.
