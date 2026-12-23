@@ -30,7 +30,7 @@ export interface Toolbar {
   dispose(): void;
 }
 
-// A section with no heading, always first in the panel; its buttons share one row.
+// A section with no heading, kept first in the panel; its buttons share one row.
 const CSS = `/*rg:toolbar*/.rg-toolbar{order:-1}
 .rg-tools{gap:6px}
 .rg-tools .rg-btn{flex-direction:column;justify-content:center;gap:4px;height:auto;padding:8px 4px 7px;color:var(--fg);font:inherit;font-size:10.5px;font-weight:500;background:none;box-shadow:none}
@@ -61,6 +61,16 @@ export function toolbar(panel: Panel, options: ToolbarOptions): Toolbar {
   adopt(root, 'button', BUTTON_CSS);
   adopt(root, 'toolbar', CSS);
   box.element.classList.add('rg-toolbar');
+  // First in the panel, for Tab and screen readers too: sections added later (live()'s) are
+  // prepended, so it moves back to the top.
+  const body = internals(panel).body;
+  const first = (): void => {
+    if (body.firstElementChild !== box.element) body.prepend(box.element);
+  };
+  first();
+  const observer = new MutationObserver(first);
+  observer.observe(body, { childList: true });
+  signal.addEventListener('abort', () => observer.disconnect());
   const row = internals(box).body.appendChild(document.createElement('div'));
   row.className = 'rg-row rg-tools';
   const on = (el: EventTarget, type: string, fn: (e: Event) => void): void =>

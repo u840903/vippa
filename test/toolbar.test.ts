@@ -23,6 +23,22 @@ describe('toolbar', () => {
     expect(t.element.querySelector('summary')?.hidden).toBe(true);
   });
 
+  test('stays first above the sections live() adds after it', async () => {
+    const p = makePanel();
+    const params = { twist: 1 };
+    const t = toolbar(p, { pause: () => {} });
+    number(folder(p, 'Field'), params, 'twist', { min: 0, max: 10 });
+    const l = live(p, {
+      journeys: { Ramp: { seconds: 2, keyframes: [] } },
+      scenes: { Calm: { values: { 'Field/twist': 2 } } },
+    });
+    const top = (e: Element) => e.getBoundingClientRect().top;
+    expect(top(t.element)).toBeLessThan(top((l.sections.journeys as { element: Element }).element));
+    expect(top(t.element)).toBeLessThan(top((l.sections.scenes as { element: Element }).element));
+    await Promise.resolve();
+    expect(t.element.parentElement?.firstElementChild).toBe(t.element);
+  });
+
   test('Pause calls back, turns into Play, and Space toggles it', async () => {
     const p = makePanel();
     const pause = vi.fn();
