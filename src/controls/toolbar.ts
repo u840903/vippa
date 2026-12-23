@@ -33,7 +33,8 @@ export interface Toolbar {
 // A section with no heading, always first in the panel; its buttons share one row.
 const CSS = `/*rg:toolbar*/.rg-toolbar{order:-1}
 .rg-tools{gap:6px}
-.rg-tools .rg-btn{flex-direction:column;justify-content:center;gap:4px;height:auto;padding:8px 4px 7px;color:var(--fg);font:inherit;font-size:10.5px;font-weight:500}
+.rg-tools .rg-btn{flex-direction:column;justify-content:center;gap:4px;height:auto;padding:8px 4px 7px;color:var(--fg);font:inherit;font-size:10.5px;font-weight:500;background:none;box-shadow:none}
+.rg-tools .rg-btn:hover{background:var(--f)}
 .rg-tools svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .rg-gone:not(:hover){opacity:0}
 .rg-gone:not(:hover)>.rg-children{display:none}
