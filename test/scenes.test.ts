@@ -107,7 +107,7 @@ describe('scenes', () => {
     persist(p, { key: 'k', storage });
     const finished = vi.fn();
     onFinishChange(p, finished);
-    l.set('Colour HD');
+    l.setScene('Colour HD');
     expect(values).toEqual({ bloom: 1, saturation: 1 });
     expect(pressed(p)).toEqual(['Colour HD']);
     expect(finished).not.toHaveBeenCalled();
@@ -116,7 +116,7 @@ describe('scenes', () => {
     reset(p);
     expect(values).toEqual({ bloom: 0.4, saturation: 0 });
     expect(cost.detail).toBe(1);
-    expect(() => l.set('Missing')).toThrow('Missing');
+    expect(() => l.setScene('Missing')).toThrow('Missing');
   });
 
   test('a scene naming a missing control, or giving a rejected value, throws', () => {

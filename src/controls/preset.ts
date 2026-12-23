@@ -1,6 +1,6 @@
-import { createControl, report } from '../core/control.js';
+import { createControl, fire, report } from '../core/control.js';
+import { internals } from '../core/registry.js';
 import type { Container, Control, Entry, KeysOf } from '../core/types.js';
-import { internals } from '../core/types.js';
 import { selectWidget } from './select.js';
 import { accepts, load, same, values, walk } from './state.js';
 
@@ -24,7 +24,8 @@ const CUSTOM = 'Custom';
  * nothing. `obj[key]` gets the name shown. Paths are relative to `parent`, as `values(parent)`
  * gives them. A function option is worked out from the current values, when picked and when
  * compared; an async one (a location) is compared with its last result. `match` limits the
- * comparison to some paths, for values that keep moving such as a clock.
+ * comparison to some paths, for values that keep moving such as a clock. `onChange` and
+ * `onFinishChange` get the name once the user has picked an option and its values are set.
  */
 export function preset<T extends object, K extends KeysOf<T, string>>(
   parent: Container,
@@ -85,8 +86,11 @@ export function preset<T extends object, K extends KeysOf<T, string>>(
     if (opts.has(shown) && matches(shown, controls, now)) return shown;
     return names.find((n) => matches(n, controls, now)) ?? CUSTOM;
   };
+  const changeCbs = new Set<(name: string) => void>();
+  const finishCbs = new Set<(name: string) => void>();
   let picks = 0;
-  const pick = async (name: string): Promise<void> => {
+  /** Sets an option's values; `user` when it was picked in the menu, not from code. */
+  const pick = async (name: string, user = false): Promise<void> => {
     if (!opts.has(name)) return; // Custom
     const pickNo = ++picks;
     try {
@@ -103,6 +107,12 @@ export function preset<T extends object, K extends KeysOf<T, string>>(
         }
         load(entry, value, true);
       }
+      if (!user) return;
+      // So `obj[key]` has the name when the callbacks run.
+      shown = name;
+      control.refresh();
+      fire(changeCbs, name);
+      fire(finishCbs, name);
     } catch (error) {
       report(error);
     }
@@ -122,7 +132,7 @@ export function preset<T extends object, K extends KeysOf<T, string>>(
       // A pick goes straight to the option: its values fire as edits, and the menu then follows
       // them, so the preset's own name is never committed.
       const el = selectWidget(widget, ctx, [...names, CUSTOM], (i) => {
-        void pick([...names, CUSTOM][i] ?? CUSTOM);
+        void pick(names[i] ?? CUSTOM, true);
       });
       return {
         update(name) {
@@ -138,5 +148,15 @@ export function preset<T extends object, K extends KeysOf<T, string>>(
     },
     { stateless: true },
   );
+  Object.assign(control, {
+    onChange(cb: (name: string) => void) {
+      changeCbs.add(cb);
+      return () => changeCbs.delete(cb);
+    },
+    onFinishChange(cb: (name: string) => void) {
+      finishCbs.add(cb);
+      return () => finishCbs.delete(cb);
+    },
+  });
   return control.listen();
 }

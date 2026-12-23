@@ -41,7 +41,7 @@ pnpm add vippa
 
 ### Panels and folders
 
-`panel(options?)` creates a panel fixed to the top right of the page, or inside `options.container`. Options: `title`, `icon` (see [Icons](#icons)), `container`, `width` (px, default 260), `labelWidth` (px or a CSS length such as `'50%'`, default `38%`), and `open`. Labels too long for their column end in "…" and show the full name on hover. A fixed panel taller than the window scrolls, with its scrollbar just outside its right edge, while the title row (and the search field, if any) stays at the top. On a screen narrower than 600px a fixed panel is a sheet along the bottom instead, half the window tall, so the piece stays in view above it: tap its title bar to open and close it, or tap anywhere above it to close it (that tap doesn't reach the page). On a touch screen (a coarse pointer, whatever its width) the panel is drawn 1.4 times larger, so text is 16px, which keeps Safari from zooming the page into a field, and rows, sliders and buttons are easier to hit; a mouse sees no change. Tooltips don't show on touch, so tapping a bar in the Performance section shows its details below the bars. `folder(parent, title, { open?, icon?, header? })` nests a collapsible group; with `header: false` it has no title bar and is always open, its controls in the same inset as an open folder's. Both have `open(flag?)`, `refresh()` and `dispose()`. Disposing a panel or folder removes everything inside it.
+`panel(options?)` creates a panel fixed to the top right of the page, or inside `options.container`. Options: `title`, `icon` (see [Icons](#icons)), `container`, `width` (px, default 260), `labelWidth` (px or a CSS length such as `'50%'`, default `38%`), `open`, and `hidden` (builds the panel without showing it, for [renders](#scenes-sounds-and-journeys)). Labels too long for their column end in "…" and show the full name on hover. A fixed panel taller than the window scrolls, with its scrollbar just outside its right edge, while the title row (and the search field, if any) stays at the top. On a screen narrower than 600px a fixed panel is a sheet along the bottom instead, half the window tall, so the piece stays in view above it: tap its title bar to open and close it, or tap anywhere above it to close it (that tap doesn't reach the page). On a touch screen (a coarse pointer, whatever its width) the panel is drawn 1.4 times larger, so text is 16px, which keeps Safari from zooming the page into a field, and rows, sliders and buttons are easier to hit; a mouse sees no change. Tooltips don't show on touch, so tapping a bar in the Performance section shows its details below the bars. `folder(parent, title, { open?, icon?, header?, key? })` nests a collapsible group. `key` is its name in [paths](#saving-resetting-and-copying), by default the title: with one, you can change the title and saved values, scenes and journeys still find the controls. With `header: false` it has no title bar and is always open, its controls in the same inset as an open folder's. Panels and folders have `open(flag?)`, `refresh()` and `dispose()`. Disposing a panel or folder removes everything inside it.
 
 ### Controls
 
@@ -52,7 +52,7 @@ pnpm add vippa
 | `checkbox(parent, obj, key, { label? })` | `boolean` | |
 | `button(parent, obj, key, { label?, shortcut? })` | function | Called with `obj` as `this`; disabled while a returned promise is pending. `shortcut` is a key that clicks it from anywhere on the page, except while typing in a field, and is shown on the button |
 | `select(parent, obj, key, { options, label? })` | any | `options` is an array, or a record of label to value |
-| `preset(parent, obj, key, { options, label? })` | `string` | A drop-down of named sets of values, such as palettes or places: `{ Rome: { lat: 41.9, lon: 12.5 } }`, by path relative to `parent`. Picking one sets each value as a user edit, so `persist` saves it and Reset puts it back. The menu shows the option the values match, however they got there, or Custom; `obj[key]` gets that name. An option can be a function of the current values, or async (compared with its last result), and `{ values, match }` compares only the paths in `match` |
+| `preset(parent, obj, key, { options, label? })` | `string` | A drop-down of named sets of values, such as palettes or places: `{ Rome: { lat: 41.9, lon: 12.5 } }`, by path relative to `parent`. Picking one sets each value as a user edit, so `persist` saves it and Reset puts it back. The menu shows the option the values match, however they got there, or Custom; `obj[key]` gets that name. `onChange` and `onFinishChange` get the name of an option you pick, once its values are set. An option can be a function of the current values, or async (compared with its last result), and `{ values, match }` compares only the paths in `match` |
 | `note(parent, text)` | nothing | A line of muted text, such as a hint about keys; line breaks are kept |
 | `divider(parent)` | nothing | A thin line between groups of rows, or of folders |
 | `readout(parent, obj, key, { label?, format? })` | any | A tile with the label above the value, read-only, for data the piece works out, such as a date or a position. Numbers keep up to three decimals; `format` gives your own text. Readouts sit two to a line at the bottom of their section, whatever order you add them in. Call `listen()` to follow it. `persist`, Copy and Reset leave it out |
@@ -60,7 +60,7 @@ pnpm add vippa
 
 `note` returns `{ element, set(text), dispose() }`. It holds no value, so `persist` and `changes` skip it, and `search` hides it while a search is typed.
 
-Every control except `button` and `note` returns a handle:
+`button` returns `{ element, disable(flag?), dispose() }`, and `divider` returns `{ element, dispose() }`, and `readout` returns `{ element, get(), listen(flag?), refresh(), dispose() }`. Every other control returns a handle:
 
 - `get()` and `set(value)`: read and write `obj[key]`. `set` updates the panel and fires no callbacks.
 - `onChange(cb)` fires on every input, and `onFinishChange(cb)` once when an edit is committed. Both return an unsubscribe function, and both fire only for user input.
@@ -71,7 +71,7 @@ A callback that throws is reported with `console.error` and doesn't stop the oth
 
 ### Saving, resetting and copying
 
-These free functions work on a panel or a folder, and address each control by its path: the folder titles and the property name, such as `Maze/width`.
+These free functions work on a panel or a folder, and address each control by its path: the folders' keys (their titles, unless you give a `key`) and the property name, such as `Maze/width`.
 
 ```ts
 import { actions, folder, number, onFinishChange, persist } from 'vippa';
@@ -85,17 +85,17 @@ onFinishChange(maze, () => rebuildMaze());
 actions(p);                             // copy and reset buttons in each header
 ```
 
-- `actions(panel)` adds two small buttons to the header of the panel and of every section that holds values: **Copy** puts all of that section's values on the clipboard as JSON (the panel's keyed by full path, such as `Maze/width`; a section's by path within it), and **Reset** puts them back where they started, or to the chosen scene. Reset is disabled while nothing it covers has moved, and the panel's buttons are hidden while the panel is closed. Call it after `persist`, so the buttons start from the restored values, and call `refresh()` on it after changing values from code.
-- `persist(container, { key, storage? })` restores saved values into the bound objects without firing callbacks, then saves the controls you change, after each edit. Call it after adding the controls (and after `live()`). It saves only the controls you have edited, so new defaults in your code apply to anything not tweaked, and values set from code, by a journey or by `set()` are never saved; picking a scene saves every value it sets. Stored values whose control is gone, whose type changed, or that the control can't show are skipped. `storage` defaults to `localStorage`. It returns a function that stops saving.
+- `actions(panel)` adds two small buttons to the header of the panel and of every section that holds values: **Copy** puts all of that section's values on the clipboard as JSON (the panel's keyed by full path, such as `Maze/width`; a section's by path within it), and **Reset** puts them back where they started, or to the chosen scene. Reset is disabled while nothing it covers has moved and no journey plays, and the panel's buttons are hidden while the panel is closed. Call `refresh()` on it after changing values from code.
+- `persist(container, { key, storage? })` restores saved values into the bound objects without firing callbacks, then saves the controls you change, after each edit. Call it before or after adding the controls: one added later gets its saved value as it is added. It saves only the controls you have edited, so new defaults in your code apply to anything not tweaked, and values set from code, by a journey or by `set()` are never saved; picking a scene saves every value it sets. A stored value whose type changed, or that its control can't show, is skipped; one that no control has asked for is kept in storage. `storage` defaults to `localStorage`. It returns a function that stops saving.
 - `changes(container)` returns the values that differ from the ones the controls were created with, by path, for example `{ "Maze/width": 24 }`. `values(container)` returns every value by path.
 - `reset(container)` puts every control back to the value it was created with, or to the value the chosen scene gave it, firing `onChange` and `onFinishChange` as a user edit would.
 - `onFinishChange(container, cb)` calls `cb(value, path)` once per committed edit to any control inside, with the path relative to that container. It returns an unsubscribe function.
 
-Two controls on the same path (the same key in one folder, or two folders with the same title) make these functions throw.
+Two controls on the same path (the same property in one folder, or two folders with the same key) make these functions throw.
 
 ### Scenes, sounds and journeys
 
-`vippa/live` adds three things on top of the controls, each a section at the top of the panel. Your code defines them, and the panel plays and tweaks them:
+`vippa/live` adds three things on top of the controls, each with its own section: Journeys and Scenes at the top of the panel, Sounds after your own controls. Your code defines them, and the panel plays and tweaks them:
 
 - **Scenes:** named sets of values. Pick one, tweak it, and you're in custom.
 - **Sounds:** audio files, each with modifiers that push controls up and down as it plays.
@@ -123,7 +123,7 @@ const l = live(p, {
     },
   },
 }, { key: 'my-app-scene' });
-persist(p, { key: 'my-app-tweaks' }); // after live(), so the sound settings are restored too
+persist(p, { key: 'my-app-tweaks' }); // saves the sound settings too
 
 function frame(dt: number) {
   const v = l.frame(dt).of(settings); // your values, with the journey and the sounds on top
@@ -132,15 +132,16 @@ function frame(dt: number) {
 ```
 
 - **Your object holds what you set; what moves comes from `frame()`.** A playing journey and the sounds never write your object. `frame(dt)` works out what to draw (while a sound plays, time follows the audio clock, so `dt` is corrected toward it; for a fixed-step render use `at(t)`), and `of(obj)` gives it in the shape of `obj`, nested objects included, as a separate object that is reused each frame. Without journeys or sounds playing, it equals your object, so a piece that only uses scenes can skip `frame()`. `changed` lists the paths whose value moved since the last frame, and `time` is the journey's time.
-- **Scenes.** Clicking a scene sets the controls it names and puts the controls that only other scenes name back, as user edits: `onFinishChange` fires and `persist` saves every value the scene sets. The scene the values match is checked. Controls no scene names are left alone. A color without alpha keeps the control's alpha. The rows are a radio group, so arrow keys pick the next scene. A picked scene is what Reset returns to; pass `key` (and optionally `storage`) to remember it across reloads. `set(name)` sets a scene from code quietly: nothing is saved, and Reset keeps its target. A scene that names a missing path, or a value its control rejects, throws when `live()` is called.
+- **Scenes.** Clicking a scene sets the controls it names and puts the controls that only other scenes name back, as user edits: `onFinishChange` fires and `persist` saves every value the scene sets. The scene the values match is checked. Controls no scene names are left alone. A color without alpha keeps the control's alpha. The rows are a radio group, so arrow keys pick the next scene. A picked scene is what Reset returns to; pass `key` (and optionally `storage`) to remember it across reloads. `setScene(name)` sets a scene from code quietly: nothing is saved, and Reset keeps its target. A scene that names a missing path, or a value its control rejects, throws when `live()` is called.
 - **Journeys.** A journey lasts `seconds` and is made of keyframes, each with a scene, values, or both. `fade` is the seconds before `at` that a value starts moving (`'since'`: from the previous keyframe that names it). Numbers fade along a smoothstep; strings, booleans, colors and the paths in `cut` switch on arrival. A journey fades in from whatever is on screen over `enter` seconds (default 0.5). Start one by clicking its row, or with `play(name)`; `pause()`, `seek(t)` and `stop()` do what they say, and the bar at the top of the section scrubs.
 - **Loops and speed.** With `loop: true` a journey starts over at its end instead of ending (the fade-in plays only the first time). `speed` plays it faster: `speed: 100` runs a 24-hour journey in 14.4 minutes, and `live().speed` gives the speed of the journey shown. A journey can't have both a `speed` and `sounds`, since its audio can't play faster. Times of an hour or more show hours (`24:00:00`).
 - **While a journey plays, the controls it drives are locked** and show its values. Pause to tweak: a change to a driven control is then a trial, drawn and copied but never saved, and Play, seek or stop drops it.
-- **A journey ends where it ended.** The values it drove stay as they were at its last moment, as unsaved values, and a scene is checked only if they match it. Picking a scene, Reset, another journey, `set()` or `stop()` count as an end at that moment.
+- **A journey ends where it ended.** The values it drove stay as they were at its last moment, as unsaved values, and a scene is checked only if they match it. Picking a scene, Reset, another journey, `setScene()` or `stop()` count as an end at that moment.
 - **Sounds.** `sound(source, { modifiers })` from `vippa/audio` makes one. Each has a folder under Sounds with a Play button, a `strength` (0–1, scaling its volume and its modifiers), and a folder per modifier. A modifier's `target` is fixed in code and must be a number control with a min and max; in the panel you tweak what it `follows` (`level`, `bass`, `mid`, `treble` or `onset`), its `mode` (`add` adds amount × signal, `times` multiplies by 1 + amount × signal, `to` moves toward the amount), `amount`, `attack` and `release`. Its readout shows its push as the sound plays. The slider keeps showing your value, which is what gets saved.
-- **A sound plays on its own or in a journey.** Its Play button (or `sound(name, true)`) loops it over whatever is on screen. A journey plays the sounds it lists from `from` to `to` seconds, takes over one that was playing on its own, and leaves it stopped. A keyframe can set `Sounds/<name>/strength` to fade a sound in or out; it can't set anything else under Sounds, and a modifier can't target Sounds at all. Pause holds everything, sounds included.
+- **A sound plays on its own or in a journey.** Its Play button (or `playSound(name)`, until `stopSound(name)`) loops it over whatever is on screen. A journey plays the sounds it lists from `from` to `to` seconds, takes over one that was playing on its own, and leaves it stopped. A keyframe can set `Sounds/<name>/strength` to fade a sound in or out; it can't set anything else under Sounds, and a modifier can't target Sounds at all. Pause holds everything, sounds included.
 - **One clock.** While sound plays, time follows the audio clock, so the picture keeps up with what you hear.
 - **Renders.** For a frame-exact export, make the panel with `hidden: true` (it saves nothing), `cue(name)` the journey, call `at(i / fps)` for each frame, and `mix({ seconds, sampleRate? })` for the soundtrack: an `AudioBuffer` with every sound mixed in at its strength. `at()` starts exactly on the first keyframe, without the fade-in.
+- **Analysis without a panel.** `loadAudio(source, { sampleRate? })` from `vippa/audio` loads and analyses a track without playing it. It resolves to its `buffer`, `duration`, `name` and `onsets`, and `at(t)` gives its `level`, `bass`, `mid` and `treble` at `t` seconds, each 0–1.
 - **Copy.** While `live()` is in use, the panel's Copy groups the values by where they belong: the scene and your changes over it, each sound's changed settings, and a paused journey's trial values with the moment and keyframe they are near.
 - **Sections.** `live(panel, def, { open: { journeys: false } })` starts a section closed; all start open by default. `live().sections` gives the Journeys, Scenes and Sounds sections it made as folders, to open, close or remove like your own.
 - **Size.** A piece without sounds bundles no audio code: `vippa/live` never imports `vippa/audio`.
@@ -176,29 +177,32 @@ An icon there is a list of `[tag, attributes]` pairs in a 24×24 box, drawn with
 
 ### Frame rate
 
-`fps(parent, { label?, open?, icon?, device?, gl?, memory? })` adds its own collapsible section (titled "Performance" by default). It shows a graph against the display's frame budget (dashed; 8.33 ms at 120 Hz), drawn in the warning color where it goes above, over an FPS bar: the current rate, where a full bar is the display's rate, with lines at the lowest, average and highest rate of the last 30 seconds (the bar's tooltip gives them). The rate turns the warning color while frames are being dropped. In Chromium-based browsers a MEM bar shows the JavaScript heap: used, against what the browser has reserved, so it drops at each garbage collection (its tooltip gives the limit). Other browsers don't report it, and GPU memory (textures, buffers) isn't readable from WebGPU or WebGL. The heap doesn't count WebAssembly memory: pass yours as `memory` (a `WebAssembly.Memory`) and the bar adds it, in a lighter shade, in every browser. Until your app reports timings, the graph shows the slowest gap between frames, which sits on the budget line while frames come on time. It counts the browser's animation frames. If your app renders only some frames, call `tick()` on the returned monitor once per rendered frame, and it counts those instead.
+`fps(parent, { label?, open?, icon?, gpu?, memory?, target? })` adds its own collapsible section (titled "Performance" by default). It shows a graph against the display's frame budget (dashed; 8.33 ms at 120 Hz), drawn in the warning color where it goes above, over an FPS bar: the current rate, where a full bar is the display's rate, with lines at the lowest, average and highest rate of the last 30 seconds (the bar's tooltip gives them). The rate turns the warning color while frames are being dropped. In Chromium-based browsers a MEM bar shows the JavaScript heap: used, against what the browser has reserved, so it drops at each garbage collection (its tooltip gives the limit). Other browsers don't report it, and GPU memory (textures, buffers) isn't readable from WebGPU or WebGL. The heap doesn't count WebAssembly memory: pass yours as `memory` (a `WebAssembly.Memory`) and the bar adds it, in a lighter shade, in every browser. Until your app reports timings, the graph shows the slowest gap between frames, which sits on the budget line while frames come on time. It counts the browser's animation frames. If your app renders only some frames, call `tick()` on the returned monitor once per rendered frame, and it counts those instead. If it aims for fewer frames a second than the display shows, such as 60 on a 120 Hz screen, pass `target: () => 60`, and the budget and the full FPS bar are the target's. It is asked twice a second, so the target can change; `undefined` means the display's rate.
 
 To see where a frame's time goes, report it to the monitor. The graph then shows the work per frame, the slower of CPU and GPU time, since the two run side by side; how far it stays below the budget line is your headroom. Bars show the CPU and GPU time per frame as a share of the budget, and the GPU bar's tooltip splits it into compute and render.
 
-With WebGPU, pass your device and give each pass you want timed the monitor's `timestampWrites`:
+With WebGPU, make a timer for your device, pass it as `gpu`, and give each pass you want timed the timer's `timestampWrites`:
 
 ```js
+import { fps, webgpuTimer } from 'vippa';
+
 const adapter = await navigator.gpu.requestAdapter();
 const device = await adapter.requestDevice({
   // Ask for timestamp queries where the GPU has them.
   requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
 });
-const monitor = fps(p, { device });
+const timer = webgpuTimer(device);
+const monitor = fps(p, { gpu: timer });
 
 function frame() {
   monitor.begin(); // CPU time, until end()
   const encoder = device.createCommandEncoder();
-  const sim = encoder.beginComputePass({ timestampWrites: monitor.timestampWrites('compute') });
+  const sim = encoder.beginComputePass({ timestampWrites: timer.timestampWrites('compute') });
   // …
   sim.end();
   const draw = encoder.beginRenderPass({
     colorAttachments: [/* … */],
-    timestampWrites: monitor.timestampWrites('render'),
+    timestampWrites: timer.timestampWrites('render'),
   });
   // …
   draw.end();
@@ -210,20 +214,21 @@ function frame() {
 
 `timestampWrites(phase)` returns `undefined` when the device wasn't created with `timestamp-query` (Firefox doesn't offer it yet), which times nothing, so the same code runs everywhere. It times up to 8 passes a frame; passes of one phase add up. Submit the passes in the same animation frame: the monitor resolves the queries on its next frame and reads them back without stalling, so results arrive a frame or two late. Chrome rounds timestamps to 100 µs unless WebGPU Developer Features is on in `chrome://flags`.
 
-With WebGL2, pass your context and wrap the work in `gpu()`:
+With WebGL2, make a timer for your context and wrap the work in `time()`:
 
 ```js
-const monitor = fps(p, { gl }); // gl: your WebGL2 context
+const timer = webglTimer(gl); // gl: your WebGL2 context
+const monitor = fps(p, { gpu: timer });
 function frame() {
   monitor.begin();
-  monitor.gpu('compute', () => simulate()); // GPU time, split into compute…
-  monitor.gpu('render', () => draw()); // …and render
+  timer.time('compute', () => simulate()); // GPU time, split into compute…
+  timer.time('render', () => draw()); // …and render
   monitor.end();
   requestAnimationFrame(frame);
 }
 ```
 
-WebGL timing needs the `EXT_disjoint_timer_query_webgl2` extension; without it, or without `gl`, `gpu()` only runs the work. Results arrive a few frames late and are dropped when the GPU reports a disjoint event.
+WebGL timing needs the `EXT_disjoint_timer_query_webgl2` extension; without it, or without a context, `time()` only runs the work. The monitor disposes its timer, and a page that uses one kind of timer doesn't bundle the other. Results arrive a few frames late and are dropped when the GPU reports a disjoint event.
 
 With anything else, such as a wasm engine (wgpu, Dawn, Emscripten) that runs its own timestamp queries, read the times yourself and report them in ms. Reports of a phase in a frame add up:
 
@@ -246,11 +251,11 @@ Edits are written back in the value's own notation, mapped into sRGB or P3 when 
 
 Key events from panel controls don't reach the page's bubble-phase listeners, except Tab, Escape, and Ctrl or Meta combinations from controls that aren't text fields. For capture-phase listeners, check `isFromPanel(event)`.
 
-The panel is dark by default; set `--vippa-scheme: light`, or `light dark` to follow the system setting. Theme it with CSS variables on `:root` or on the host element: `--vippa-scheme`, `--vippa-bg`, `--vippa-fg`, `--vippa-muted`, `--vippa-accent`, `--vippa-input-bg`, `--vippa-border`, `--vippa-header-bg`, `--vippa-inset` (the background of an open folder's contents), `--vippa-radius`, `--vippa-font`, `--vippa-row-height`, `--vippa-width` and `--vippa-label-width`.
+The panel is dark by default; set `--vippa-scheme: light`, or `light dark` to follow the system setting. Theme it with CSS variables on `:root` or on the host element: `--vippa-scheme`, `--vippa-bg`, `--vippa-fg`, `--vippa-muted`, `--vippa-accent`, `--vippa-warn` (the Performance section's warning color), `--vippa-input-bg`, `--vippa-border`, `--vippa-header-bg`, `--vippa-inset` (the background of an open folder's contents), `--vippa-radius`, `--vippa-font`, `--vippa-row-height`, `--vippa-width` and `--vippa-label-width`.
 
 ## Examples
 
-[`examples/flow-field`](https://github.com/u840903/vippa/tree/main/examples/flow-field) is a full-screen WebGPU flow field with up to 250,000 particles, stepped by a compute shader and timed pass by pass in the Performance section, driven by a panel that uses every control type, `search`, `actions`, `fps`, `persist` and button shortcuts, with scenes, sounds and journeys from `live()`. Run `pnpm examples` and open the printed address in a browser with WebGPU; elsewhere the panel works without the picture.
+[`examples/flow-field`](https://github.com/u840903/vippa/tree/main/examples/flow-field) is a full-screen WebGPU flow field with up to 250,000 particles, stepped by a compute shader and timed pass by pass in the Performance section, driven by a panel that uses every control bound to a value, `toolbar`, `search`, `actions`, `fps`, `persist` and button shortcuts, with scenes, sounds and journeys from `live()`. Run `pnpm examples` and open the printed address in a browser with WebGPU; elsewhere the panel works without the picture.
 
 ## Development
 

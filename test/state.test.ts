@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { color } from '../src/color.ts';
 import {
+  actions,
   button,
   changes,
   checkbox,
@@ -184,6 +185,48 @@ describe('persist', () => {
       storage: memory({ gone: 1, size: 'big', mode: 'z', tint: 'oklch(0.5 0.1 20)', on: null }),
     });
     expect(obj).toEqual({ size: 10, mode: 'a', tint: '#ff0000', on: false });
+  });
+
+  test('restores controls added after it, once, and keeps saved values still waiting', async () => {
+    const p = makePanel();
+    const storage = memory({ 'Maze/size': 12, tint: '#00f', later: true });
+    const obj = { size: 10, tint: '#ff0000' };
+    persist(p, { key: 'k', storage });
+    let f = folder(p, 'Maze');
+    const n = number(f, obj, 'size', { min: 0, max: 20 });
+    color(p, obj, 'tint');
+    expect(obj).toEqual({ size: 12, tint: '#00f' });
+    expect(changes(p)).toEqual({ 'Maze/size': 12, tint: '#00f' });
+    setAndFire(q<HTMLInputElement>(n.element, 'input[type=range]'), '15', 'change');
+    await tick();
+    expect(JSON.parse(storage.data.get('k') ?? '')).toEqual({
+      'Maze/size': 15,
+      tint: '#00f',
+      later: true,
+    });
+    // A section built again shows what the code has now, not what was saved.
+    f.dispose();
+    obj.size = 3;
+    f = folder(p, 'Maze');
+    number(f, obj, 'size', { min: 0, max: 20 });
+    expect(obj.size).toBe(3);
+  });
+
+  test('stops restoring when unsubscribed', () => {
+    const p = makePanel();
+    const obj = { b: false };
+    persist(p, { key: 'k', storage: memory({ b: true }) })();
+    checkbox(p, obj, 'b');
+    expect(obj.b).toBe(false);
+  });
+
+  test('actions() before persist() shows Reset for the restored values', () => {
+    const p = makePanel();
+    const obj = { b: false };
+    checkbox(p, obj, 'b');
+    actions(p);
+    persist(p, { key: 'k', storage: memory({ b: true }) });
+    expect(q<HTMLButtonElement>(p.root, '[aria-label="Reset all"]').disabled).toBe(false);
   });
 
   test('ignores unreadable storage', () => {

@@ -1,8 +1,9 @@
 import { folder } from '../controls/folder.js';
+import { glyph } from '../core/glyph.js';
+import { internals } from '../core/registry.js';
 import { adopt } from '../core/styles.js';
 import type { Folder, Panel } from '../core/types.js';
-import { internals } from '../core/types.js';
-import { row, rowStyles } from './scenes.js';
+import { row } from './row.js';
 import type { Journey } from './types.js';
 
 // A bar on top (elapsed, the scrub bar, the length, play/pause), then a row per journey, drawn
@@ -23,7 +24,7 @@ const PLAY = 'M8 5.5v13l11-6.5z';
 const PAUSE = 'M7 5h3.5v14H7zm6.5 0H17v14h-3.5z';
 const two = (n: number): string => String(Math.floor(n)).padStart(2, '0');
 /** 75 s → `01:15`; from an hour on, 5400 s → `1:30:00`. */
-export const mmss = (s: number): string =>
+const mmss = (s: number): string =>
   s >= 3600
     ? `${Math.floor(s / 3600)}:${two((s / 60) % 60)}:${two(s % 60)}`
     : `${two(s / 60)}:${two(s % 60)}`;
@@ -47,7 +48,6 @@ export function journeySection(
   const box = folder(panel, 'Journeys', look);
   const inner = internals(box);
   adopt(inner.root, 'journeys', CSS);
-  rowStyles(panel);
   const listen = (el: EventTarget, type: string, fn: () => void): void =>
     el.addEventListener(type, fn, { signal: inner.signal });
   const bar = document.createElement('div');
@@ -61,16 +61,13 @@ export function journeySection(
   const total = bar.appendChild(document.createElement('span')).appendChild(new Text());
   const button = bar.appendChild(document.createElement('button'));
   button.type = 'button';
-  const svg = button.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const icon2 = svg.appendChild(document.createElementNS(svg.namespaceURI, 'path'));
+  const symbol = glyph(button);
   inner.body.append(bar);
   listen(button, 'click', () => on.toggle());
   listen(range, 'input', () => on.seek(Number(range.value)));
   const rows = new Map<string, HTMLButtonElement>();
   for (const [name, j] of Object.entries(list)) {
-    const el = row(inner.body, name, j.description);
+    const el = row(box, name, j.description);
     rows.set(name, el);
     listen(el, 'click', () => on.pick(name));
   }
@@ -85,7 +82,7 @@ export function journeySection(
         for (const [n, el] of rows) el.setAttribute('aria-current', String(n === current));
         button.setAttribute('aria-pressed', String(playing));
         button.setAttribute('aria-label', playing ? 'Pause' : 'Play');
-        icon2.setAttribute('d', playing ? PAUSE : PLAY);
+        symbol.setAttribute('d', playing ? PAUSE : PLAY);
         range.max = String(seconds);
         write(total, mmss(seconds));
       }

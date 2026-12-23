@@ -1,7 +1,8 @@
+import { glyph } from '../core/glyph.js';
 import { isTextEntry } from '../core/isolation.js';
+import { internals, pausers } from '../core/registry.js';
 import { adopt } from '../core/styles.js';
 import type { Panel } from '../core/types.js';
-import { internals, pausers } from '../core/types.js';
 import { BUTTON_CSS } from './button.js';
 import { folder } from './folder.js';
 
@@ -80,10 +81,7 @@ export function toolbar(panel: Panel, options: ToolbarOptions): Toolbar {
     const el = row.appendChild(document.createElement('button'));
     el.type = 'button';
     el.className = 'rg-btn';
-    const svg = el.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = svg.appendChild(document.createElementNS(svg.namespaceURI, 'path'));
+    const path = glyph(el);
     const label = el.appendChild(new Text());
     const set = (t: string, p: string): void => {
       label.data = t;

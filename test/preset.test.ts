@@ -105,6 +105,32 @@ describe('preset', () => {
     expect(obj.lat).toBe(90);
   });
 
+  test('onChange and onFinishChange get the name a user picks, once its values are set', async () => {
+    const p = makePanel();
+    const obj = { at: '', lat: 0 };
+    const c = preset(p, obj, 'at', { options: { Pole: { lat: 90 }, Rome: { lat: 41.9 } } });
+    number(p, obj, 'lat');
+    const seen: unknown[] = [];
+    c.onChange((name) => seen.push(['change', name, obj.at, obj.lat]));
+    const off = c.onFinishChange((name) => seen.push(['finish', name, obj.at, obj.lat]));
+    pick(c.element, 'Pole');
+    await tick();
+    expect(seen).toEqual([
+      ['change', 'Pole', 'Pole', 90],
+      ['finish', 'Pole', 'Pole', 90],
+    ]);
+    // From code, no callbacks; nor for Custom.
+    c.set('Rome');
+    pick(c.element, 'Custom');
+    await tick();
+    expect(obj.lat).toBe(41.9);
+    expect(seen).toHaveLength(2);
+    off();
+    pick(c.element, 'Pole');
+    await tick();
+    expect(seen).toHaveLength(3);
+  });
+
   test('match compares only some paths, for values that keep moving', async () => {
     const p = makePanel();
     const obj = { when: '', day: 1, hour: 0 };

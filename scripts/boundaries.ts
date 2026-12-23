@@ -19,33 +19,26 @@ function files(dir: string): string[] {
 
 const rel = (file: string): string => path.relative(root, file);
 
-for (const file of files(path.join(src, 'core'))) {
-  const code = readFileSync(file, 'utf8');
-  for (const match of code.matchAll(SPECIFIER)) {
-    const spec = match[1] ?? match[2] ?? '';
-    if (!spec.startsWith('.')) continue;
-    const target = path.resolve(path.dirname(file), spec);
-    for (const banned of ['controls', 'color']) {
-      const dir = path.join(src, banned);
-      if (target === dir || target.startsWith(`${dir}${path.sep}`)) {
-        failures.push(`${rel(file)} imports ${spec} (core must not import from src/${banned}/)`);
+/** Fails each import from `src/<from>/` that reaches into one of the `banned` folders. */
+function forbid(from: string, banned: string[]): void {
+  for (const file of files(path.join(src, from))) {
+    for (const match of readFileSync(file, 'utf8').matchAll(SPECIFIER)) {
+      const spec = match[1] ?? match[2] ?? '';
+      if (!spec.startsWith('.')) continue;
+      const target = path.resolve(path.dirname(file), spec);
+      for (const name of banned) {
+        const dir = path.join(src, name);
+        if (target === dir || target.startsWith(`${dir}${path.sep}`)) {
+          failures.push(`${rel(file)} imports ${spec} (${from} must not import from src/${name}/)`);
+        }
       }
     }
   }
 }
 
+forbid('core', ['controls', 'color']);
 // vippa/live reaches sounds only through SoundPort, so a piece without sound bundles no audio code.
-for (const file of files(path.join(src, 'live'))) {
-  const code = readFileSync(file, 'utf8');
-  for (const match of code.matchAll(SPECIFIER)) {
-    const spec = match[1] ?? match[2] ?? '';
-    const target = path.resolve(path.dirname(file), spec);
-    const dir = path.join(src, 'audio');
-    if (target === dir || target.startsWith(`${dir}${path.sep}`)) {
-      failures.push(`${rel(file)} imports ${spec} (live must not import from src/audio/)`);
-    }
-  }
-}
+forbid('live', ['audio']);
 
 for (const entry of ['index.ts', 'color.ts', 'icon.ts', 'live.ts', 'audio.ts']) {
   const file = path.join(src, entry);

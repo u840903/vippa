@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { folder, fps } from '../src/index.ts';
+import { folder, fps, webglTimer, webgpuTimer } from '../src/index.ts';
 import { frames, makePanel, nextFrame, q } from './helpers.ts';
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -209,21 +209,22 @@ describe('fps', () => {
     expect(timeOf(m.element, 'CPU')).toMatch(/ ms$/);
   });
 
-  test('gpu() splits the GPU bar into compute and render, with the GPU-only rate', async () => {
+  test('webglTimer.time() splits the GPU bar into compute and render, with the GPU-only rate', async () => {
     const gl = fakeGl({ compute: 2e6, render: 3e6 });
     const p = makePanel();
-    const m = fps(p, { gl: gl as unknown as WebGL2RenderingContext });
+    const timer = webglTimer(gl as unknown as WebGL2RenderingContext);
+    const m = fps(p, { gpu: timer });
     let ran = 0;
     await everyFrame(() => {
-      m.gpu('compute', () => {
+      timer.time('compute', () => {
         ran += 1;
         gl.next = 'compute';
       });
-      m.gpu('render', () => {
+      timer.time('render', () => {
         ran += 1;
         gl.next = 'render';
         // A nested call runs, but isn't timed on its own.
-        m.gpu('render', () => {
+        timer.time('render', () => {
           ran += 1;
         });
       });
@@ -244,12 +245,13 @@ describe('fps', () => {
   test('timestampWrites() times WebGPU passes, split into compute and render', async () => {
     const device = fakeDevice({ compute: 1e6, render: 2.5e6 });
     const p = makePanel();
-    const m = fps(p, { device: device as unknown as GPUDevice });
+    const timer = webgpuTimer(device as unknown as GPUDevice);
+    const m = fps(p, { gpu: timer });
     await everyFrame(() => {
       // Two compute passes add up; render is one.
-      device.pass(m.timestampWrites('compute'), 'compute');
-      device.pass(m.timestampWrites('compute'), 'compute');
-      device.pass(m.timestampWrites('render'), 'render');
+      device.pass(timer.timestampWrites('compute'), 'compute');
+      device.pass(timer.timestampWrites('compute'), 'compute');
+      device.pass(timer.timestampWrites('render'), 'render');
     });
     const line = barOf(m.element, 'GPU');
     expect(line.hidden).toBe(false);
@@ -262,9 +264,10 @@ describe('fps', () => {
   test('timestampWrites() hands out at most 8 passes a frame, on a few reused query sets', async () => {
     const device = fakeDevice({ compute: 0, render: 1e6 });
     const p = makePanel();
-    const m = fps(p, { device: device as unknown as GPUDevice });
+    const timer = webgpuTimer(device as unknown as GPUDevice);
+    const m = fps(p, { gpu: timer });
     const handed: (GPURenderPassTimestampWrites | undefined)[] = [];
-    for (let i = 0; i < 10; i++) handed.push(m.timestampWrites('render'));
+    for (let i = 0; i < 10; i++) handed.push(timer.timestampWrites('render'));
     expect(handed.filter(Boolean)).toHaveLength(8);
     expect(handed.map((w) => w?.beginningOfPassWriteIndex)).toEqual([
       0,
@@ -280,7 +283,7 @@ describe('fps', () => {
     ]);
     // Passes that aren't written resolve to 0 and are skipped.
     await frames(2);
-    await everyFrame(() => device.pass(m.timestampWrites('render'), 'render'), 300);
+    await everyFrame(() => device.pass(timer.timestampWrites('render'), 'render'), 300);
     expect(device.live).toBeLessThanOrEqual(4 * 3);
     m.dispose();
     expect(device.live).toBe(0);
@@ -289,10 +292,10 @@ describe('fps', () => {
   test('timestampWrites() is undefined without a device or its timestamp-query feature', async () => {
     const p = makePanel();
     const device = fakeDevice({ compute: 0, render: 1e6 }, []);
-    const plain = fps(p);
-    const none = fps(p, { device: device as unknown as GPUDevice });
-    expect(plain.timestampWrites('render')).toBeUndefined();
-    expect(none.timestampWrites('compute')).toBeUndefined();
+    const timer = webgpuTimer(device as unknown as GPUDevice);
+    const none = fps(p, { gpu: timer });
+    expect(webgpuTimer(undefined).timestampWrites('render')).toBeUndefined();
+    expect(timer.timestampWrites('compute')).toBeUndefined();
     await frames(2);
     expect(device.submits).toBe(0);
     expect(barOf(none.element, 'GPU').hidden).toBe(true);
@@ -320,10 +323,11 @@ describe('fps', () => {
       usage: GPUTextureUsage.RENDER_ATTACHMENT,
     });
     const p = makePanel();
-    const m = fps(p, { device });
+    const timer = webgpuTimer(device);
+    const m = fps(p, { gpu: timer });
     await everyFrame(() => {
       const encoder = device.createCommandEncoder();
-      const c = encoder.beginComputePass({ timestampWrites: m.timestampWrites('compute') });
+      const c = encoder.beginComputePass({ timestampWrites: timer.timestampWrites('compute') });
       c.setPipeline(pipeline);
       c.setBindGroup(0, group);
       c.dispatchWorkgroups(1024);
@@ -331,7 +335,7 @@ describe('fps', () => {
       encoder
         .beginRenderPass({
           colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
-          timestampWrites: m.timestampWrites('render'),
+          timestampWrites: timer.timestampWrites('render'),
         })
         .end();
       device.queue.submit([encoder.finish()]);
@@ -407,11 +411,51 @@ describe('fps', () => {
     expect(marked).toBe(true);
   });
 
+  test('target sets the budget for an app that aims under the display rate', async () => {
+    const p = makePanel();
+    // 20 ms of GPU work a frame: too much for 60 a second, well within 30.
+    const make = (target?: () => number | undefined) => {
+      const gl = fakeGl({ compute: 0, render: 20e6 });
+      const timer = webglTimer(gl as unknown as WebGL2RenderingContext);
+      const m = fps(folder(p, `f${Math.random()}`), { gpu: timer, target });
+      return { m, draw: () => timer.time('render', () => {}) };
+    };
+    let aim: number | undefined = 30;
+    const plain = make();
+    const fixed = make(() => 30);
+    const live = make(() => aim);
+    const above = make(() => 1000);
+    const all = [plain, fixed, live, above];
+    // Drawn every other refresh, as an app that aims for half the display's rate does.
+    let n = 0;
+    const draw = (): void => {
+      n += 1;
+      if (n % 2) return;
+      for (const { m, draw } of all) {
+        m.tick();
+        draw();
+      }
+    };
+    const over = ({ m }: { m: { element: Element } }): boolean =>
+      !!barOf(m.element, 'GPU').querySelector('output.rg-over');
+    const full = ({ m }: { m: { element: Element } }): number =>
+      Number.parseFloat(q(barOf(m.element, 'FPS'), 'i').style.width);
+    await everyFrame(draw, 1300);
+    expect(all.map(over)).toEqual([true, false, false, true]);
+    expect(full(plain)).toBeLessThan(75);
+    expect(full(fixed)).toBeGreaterThan(75);
+    // The function is asked again as it runs; undefined is the display's rate.
+    aim = undefined;
+    await everyFrame(draw, 1300);
+    expect(over(live)).toBe(true);
+  });
+
   test('GPU time is capped by the time between frames, and marked when frames come late', async () => {
     // The timer reports 50 ms a frame, more than the frames take.
     const gl = fakeGl({ compute: 0, render: 50e6 });
     const p = makePanel();
-    const m = fps(p, { gl: gl as unknown as WebGL2RenderingContext });
+    const timer = webglTimer(gl as unknown as WebGL2RenderingContext);
+    const m = fps(p, { gpu: timer });
     // Every other frame blocks the page for 40 ms, so frames come late but some on time.
     let odd = false;
     await everyFrame(() => {
@@ -420,7 +464,7 @@ describe('fps', () => {
         const until = performance.now() + 40;
         while (performance.now() < until);
       }
-      m.gpu('render', () => {});
+      timer.time('render', () => {});
     }, 1200);
     const shown = Number.parseFloat(timeOf(m.element, 'GPU'));
     expect(shown).toBeLessThan(50);
@@ -513,8 +557,9 @@ describe('fps', () => {
     gl.getQueryParameter = (query, name) =>
       name === gl.QUERY_RESULT_AVAILABLE && !ready ? false : answer(query, name);
     const p = makePanel();
-    const m = fps(p, { gl: gl as unknown as WebGL2RenderingContext });
-    m.gpu('render', () => {});
+    const timer = webglTimer(gl as unknown as WebGL2RenderingContext);
+    const m = fps(p, { gpu: timer });
+    timer.time('render', () => {});
     await frames(3);
     expect(reads).toBe(0);
     ready = true;
@@ -540,15 +585,33 @@ describe('fps', () => {
     m.dispose();
   });
 
-  test('gpu() only runs the work without a context or the timer extension', () => {
+  test('webglTimer.time() only runs the work without a context or the timer extension', () => {
     const p = makePanel();
-    const plain = fps(p);
-    const none = fps(p, { gl: fakeGl(null) as unknown as WebGL2RenderingContext });
+    const timer = webglTimer(fakeGl(null) as unknown as WebGL2RenderingContext);
+    const none = fps(p, { gpu: timer });
     let ran = 0;
-    plain.gpu('render', () => ran++);
-    none.gpu('compute', () => ran++);
+    webglTimer(null).time('render', () => ran++);
+    timer.time('compute', () => ran++);
     expect(ran).toBe(2);
     expect(barOf(none.element, 'GPU').hidden).toBe(true);
+  });
+
+  test('a disposed monitor disposes its timer, which then only runs the work', () => {
+    const p = makePanel();
+    const gl = fakeGl({ compute: 0, render: 1e6 });
+    const device = fakeDevice({ compute: 0, render: 1e6 });
+    const web = webglTimer(gl as unknown as WebGL2RenderingContext);
+    const gpu = webgpuTimer(device as unknown as GPUDevice);
+    const monitors = [fps(p, { gpu: web }), fps(p, { gpu })];
+    web.time('render', () => {});
+    expect(gpu.timestampWrites('render')).toBeDefined();
+    for (const m of monitors) m.dispose();
+    let ran = 0;
+    web.time('render', () => ran++);
+    expect(ran).toBe(1);
+    expect(gpu.timestampWrites('render')).toBeUndefined();
+    expect(gl.live).toBe(0);
+    expect(device.live).toBe(0);
   });
 
   test('dispose removes the section, and disposing the parent disposes it', () => {

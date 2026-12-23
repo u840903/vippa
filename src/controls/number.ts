@@ -1,4 +1,5 @@
 import { createControl } from '../core/control.js';
+import { trimmed } from '../core/decimals.js';
 import { adopt } from '../core/styles.js';
 import type { Container, Control, KeysOf } from '../core/types.js';
 
@@ -32,20 +33,13 @@ export interface NumberOptions {
 }
 
 /** Number of decimals in `String(step)`, with exponent form expanded, capped at 10. */
-export function decimalsOf(step: number): number {
+function decimalsOf(step: number): number {
   const s = String(step);
   const [mantissa = '', exp] = s.split('e');
   const dot = mantissa.indexOf('.');
   const mDecimals = dot < 0 ? 0 : mantissa.length - dot - 1;
   const d = exp === undefined ? mDecimals : mDecimals - Number(exp);
   return Math.min(10, Math.max(0, d));
-}
-
-/** `v.toFixed(d)` without trailing zeros. */
-export function formatNumber(v: number, d: number): string {
-  let s = v.toFixed(d);
-  if (s.includes('.')) s = s.replace(/\.?0+$/, '');
-  return s === '-0' ? '0' : s;
 }
 
 /** A numeric control: a slider and box when both bounds are given, otherwise a draggable box. */
@@ -90,9 +84,7 @@ export function number<T extends object, K extends KeysOf<T, number>>(
         const big = options.compact && Math.abs(c) >= 1e3 ? (Math.abs(c) >= 1e6 ? 6 : 3) : 0;
         return (
           // As many decimals as the value has, so what's shown is exact and can be typed back.
-          (big
-            ? formatNumber(c / 10 ** big, big + d) + (big > 3 ? 'M' : 'k')
-            : formatNumber(c, d)) + unit
+          (big ? trimmed(c / 10 ** big, big + d) + (big > 3 ? 'M' : 'k') : trimmed(c, d)) + unit
         );
       };
 
@@ -141,29 +133,24 @@ export function number<T extends object, K extends KeysOf<T, number>>(
         widget.append(box);
       }
 
-      const typed = (): void => {
-        let text = box.value.trim();
-        if (text === fmt(current)) return;
-        if (options.parse) {
-          const v = text === '' ? null : options.parse(text);
-          if (v === null || !Number.isFinite(v)) box.value = fmt(current);
-          else commit(clamp(options.step !== undefined ? snap(v, step) : v), true);
-          return;
-        }
-        if (unit && text.endsWith(unit)) text = text.slice(0, -unit.length).trim();
+      /** Reads the box's text as a number: null or NaN when it isn't one. */
+      const read = (text: string): number | null => {
+        if (options.parse) return text ? options.parse(text) : null;
+        let digits = unit && text.endsWith(unit) ? text.slice(0, -unit.length).trim() : text;
         let times = 1;
-        const suffix = options.compact && /[km]$/i.exec(text)?.[0];
+        const suffix = options.compact && /[km]$/i.exec(digits)?.[0];
         if (suffix) {
-          times = suffix === 'k' || suffix === 'K' ? 1e3 : 1e6;
-          text = text.slice(0, -1);
+          times = suffix.toLowerCase() === 'k' ? 1e3 : 1e6;
+          digits = digits.slice(0, -1);
         }
-        const parsed = text === '' ? Number.NaN : Number(text) * times;
-        if (!Number.isFinite(parsed)) {
-          box.value = fmt(current);
-          return;
-        }
-        const v = clamp(options.step !== undefined ? snap(parsed, step) : parsed);
-        commit(v, true);
+        return digits ? Number(digits) * times : null;
+      };
+      const typed = (): void => {
+        const text = box.value.trim();
+        if (text === fmt(current)) return;
+        const v = read(text);
+        if (v === null || !Number.isFinite(v)) box.value = fmt(current);
+        else commit(clamp(options.step !== undefined ? snap(v, step) : v), true);
       };
 
       box.addEventListener(

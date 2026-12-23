@@ -1,6 +1,7 @@
+import { asides, internals, names, sectionOf } from '../core/registry.js';
 import { adopt } from '../core/styles.js';
 import type { Child, ContainerInternals, Panel } from '../core/types.js';
-import { asides, internals, names, sectionOf } from '../core/types.js';
+import { watchRows } from '../core/watch-rows.js';
 
 const CSS = `/*rg:search*/.rg-fixed>.rg-search{position:sticky;top:var(--hh);z-index:1}
 .rg-search{position:relative;display:flex;padding:0 12px 10px;background:var(--hd)}
@@ -61,7 +62,7 @@ export function search(panel: Panel): Search {
       const sub = sectionOf(child);
       if (!sub) continue;
       const details = sub.body.parentElement as HTMLDetailsElement;
-      const n = visit(sub, `${path} ${sub.name}`, terms, typed);
+      const n = visit(sub, `${path} ${sub.title}`, terms, typed);
       details.hidden = terms.length > 0 && n === 0;
       shown += n;
       if (!typed) continue;
@@ -96,11 +97,8 @@ export function search(panel: Panel): Search {
     },
     { signal },
   );
-  // Rows and folders added later are counted and filtered too. Header buttons don't count.
-  const observer = new MutationObserver((records) => {
-    if (records.some((r) => !(r.target as Element).closest('summary'))) filter();
-  });
-  observer.observe(body, { childList: true, subtree: true });
+  // Rows and folders added later are counted and filtered too.
+  const unwatch = watchRows(body, filter);
   filter();
 
   const child: Child = { refresh() {}, dispose: () => handle.dispose() };
@@ -108,7 +106,7 @@ export function search(panel: Panel): Search {
     element: bar,
     dispose() {
       ac.abort();
-      observer.disconnect();
+      unwatch();
       field.value = '';
       filter(true);
       bar.remove();

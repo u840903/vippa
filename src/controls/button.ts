@@ -8,6 +8,24 @@ export const BUTTON_CSS: string = `/*rg:button*/.rg-btn{flex:1;display:flex;alig
 .rg-btn:disabled{opacity:.4;cursor:default}
 .rg-btn kbd{display:grid;place-items:center;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:4px;background:var(--bg);box-shadow:inset 0 -1px 0 var(--l);font:inherit;font-size:9.5px;font-weight:500;line-height:1;color:var(--mu)}`;
 
+/** Calls `run` when `key` is pressed anywhere on the page, except while typing in a field. */
+function onShortcut(key: string, run: () => void, signal: AbortSignal): void {
+  const want = key.toLowerCase();
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key.toLowerCase() !== want || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      // The real target, even inside another shadow root (e.target is retargeted).
+      const t = e.composedPath()[0] as HTMLElement;
+      if (t.isContentEditable || t instanceof HTMLSelectElement || isTextEntry(t)) return;
+      e.preventDefault();
+      run();
+    },
+    // Capture, so the panel's key isolation can't swallow it while a panel control has focus.
+    { capture: true, signal },
+  );
+}
+
 /**
  * A button that calls `obj[key]` with `obj` as `this`. `shortcut` is a key (as in
  * `KeyboardEvent.key`) that clicks it from anywhere on the page, except while typing in a field.
@@ -18,9 +36,8 @@ export function button<T extends object, K extends KeysOf<T, () => unknown>>(
   key: K,
   options: { label?: string; shortcut?: string } = {},
 ): ButtonControl {
-  let setDisabled: (flag: boolean) => void = () => {};
   const text = options.label ?? String(key);
-  const control = createControl<unknown>(
+  return createControl<unknown>(
     parent,
     obj,
     key,
@@ -40,39 +57,12 @@ export function button<T extends object, K extends KeysOf<T, () => unknown>>(
         hint.textContent = shortcut.length === 1 ? shortcut.toUpperCase() : shortcut;
         el.append(hint);
         el.setAttribute('aria-keyshortcuts', shortcut);
-        const want = shortcut.toLowerCase();
-        addEventListener(
-          'keydown',
-          (e) => {
-            // The real target, even inside another shadow root (e.target is retargeted).
-            const t = e.composedPath()[0] as HTMLElement;
-            if (
-              e.key.toLowerCase() !== want ||
-              e.repeat ||
-              e.metaKey ||
-              e.ctrlKey ||
-              e.altKey ||
-              t.isContentEditable ||
-              t instanceof HTMLSelectElement ||
-              isTextEntry(t)
-            ) {
-              return;
-            }
-            e.preventDefault();
-            el.click();
-          },
-          // Capture, so the panel's key isolation can't swallow it while a panel control has focus.
-          { capture: true, signal: ctx.signal },
-        );
+        onShortcut(shortcut, () => el.click(), ctx.signal);
       }
       let userDisabled = false;
       let busy = false;
       const sync = (): void => {
         el.disabled = userDisabled || busy;
-      };
-      setDisabled = (flag) => {
-        userDisabled = flag;
-        sync();
       };
       el.addEventListener(
         'click',
@@ -103,16 +93,15 @@ export function button<T extends object, K extends KeysOf<T, () => unknown>>(
         },
         { signal: ctx.signal },
       );
-      return { update() {}, disable: (flag) => setDisabled(flag), isEditing: () => false };
+      return {
+        update() {},
+        disable(flag) {
+          userDisabled = flag;
+          sync();
+        },
+        isEditing: () => false,
+      };
     },
     { search: `${text} ${String(key)}`, stateless: true },
   );
-  return {
-    element: control.element,
-    disable(flag = true) {
-      control.element.classList.toggle('rg-disabled', flag);
-      setDisabled(flag);
-    },
-    dispose: () => control.dispose(),
-  };
 }

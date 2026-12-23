@@ -1,24 +1,24 @@
 import type { Features, Onset } from './types.js';
 
 /** FFT size: at 44.1 kHz a bin is 43 Hz wide, enough to tell bass from mid. */
-export const N = 1024;
+const N = 1024;
 /** Analysis frames per second. */
-export const RATE = 86;
+const RATE = 86;
 /** Bands, in Hz: bass, mid, treble. */
-export const BANDS: [number, number][] = [
+const BANDS: [number, number][] = [
   [20, 250],
   [250, 2000],
   [2000, 16000],
 ];
 /** Attack and release of the smoothing, in seconds. */
-export const ATTACK = 0.01;
-export const RELEASE = 0.15;
+const ATTACK = 0.01;
+const RELEASE = 0.15;
 /** dB below the loud end that count as silence, left out when finding the bottom of the range. */
 const SILENCE = 50;
 /** The least dB between 0 and 1. */
 const MIN_SPAN = 12;
 /** Onsets at least this far apart, in seconds. */
-export const GAP = 0.06;
+const GAP = 0.06;
 
 export interface Analysis {
   level: Float32Array;
@@ -31,14 +31,14 @@ export interface Analysis {
 type Spectrum = Float32Array | Float64Array;
 
 /** Each band's FFT bins, from and to (not included), at `sampleRate`. */
-export const bandBins = (sampleRate: number): [number, number][] =>
+const bandBins = (sampleRate: number): [number, number][] =>
   BANDS.map(([lo, hi]) => [
     Math.max(1, Math.round((lo * N) / sampleRate)),
     Math.min(N / 2, Math.round((hi * N) / sampleRate)),
   ]);
 
 /** A band's energy in dB, from a power spectrum and the band's bins. */
-export function bandDb(power: Spectrum, [a, b]: [number, number]): number {
+function bandDb(power: Spectrum, [a, b]: [number, number]): number {
   let energy = 0;
   for (let k = a; k < b; k++) energy += power[k] as number;
   return 10 * Math.log10(energy + 1e-10);
@@ -48,7 +48,7 @@ export function bandDb(power: Spectrum, [a, b]: [number, number]): number {
  * Spectral flux: how much the compressed spectrum rose since `previous` (compressed). Compresses
  * `power` in place, so it can be the next `previous`.
  */
-export function flux(power: Spectrum, previous: Spectrum): number {
+function flux(power: Spectrum, previous: Spectrum): number {
   let rise = 0;
   for (let k = 1; k < N / 2; k++) {
     const m = Math.log1p(10 * Math.sqrt(power[k] as number));
@@ -203,14 +203,18 @@ export function analyse(buffer: AudioBuffer): Analysis {
   return { level, bass, mid, treble, onsets };
 }
 
-/** The features at `t` seconds, between analysis frames. */
-export function featuresAt(a: Analysis, t: number): Features {
-  const x = Math.max(0, t * RATE);
+/** A series' value at `t` seconds (0 or later), between analysis frames. */
+export function sampleAt(series: Float32Array, t: number): number {
+  const x = t * RATE;
   const i = Math.floor(x);
+  const last = series.length - 1;
+  if (i >= last) return series[last] as number;
   const w = x - i;
-  const at = (s: Float32Array): number => {
-    const last = s.length - 1;
-    return (s[Math.min(i, last)] as number) * (1 - w) + (s[Math.min(i + 1, last)] as number) * w;
-  };
+  return (series[i] as number) * (1 - w) + (series[i + 1] as number) * w;
+}
+
+/** The features at `t` seconds. */
+export function featuresAt(a: Analysis, t: number): Features {
+  const at = (series: Float32Array): number => sampleAt(series, Math.max(0, t));
   return { level: at(a.level), bass: at(a.bass), mid: at(a.mid), treble: at(a.treble) };
 }

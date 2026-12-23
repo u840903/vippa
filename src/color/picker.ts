@@ -1,5 +1,6 @@
 import { type Color, converter, inGamut, modeOkhsv, useMode } from 'culori/fn';
-import { fmt, round } from './format.js';
+import { trimmed } from '../core/decimals.js';
+import { round } from './format.js';
 
 export interface PickerColor {
   l: number;
@@ -133,7 +134,7 @@ export function createPicker(section: HTMLElement, ctx: PickerContext): Picker {
   };
   signal.addEventListener('abort', () => cancelAnimationFrame(frame));
   const o = (l: number, c: number, h: number, a = ''): string =>
-    `oklch(${fmt(l, 4)} ${fmt(c, 4)} ${fmt(h, 2)}${a})`;
+    `oklch(${trimmed(l, 4)} ${trimmed(c, 4)} ${trimmed(h, 2)}${a})`;
   // Track stops stay inside the shown gamut, so browsers don't clip them into other hues.
   const at = (l: number, c: number, h: number, a?: string): string =>
     o(l, Math.min(c, maxC(l, h)), h, a);

@@ -5,7 +5,13 @@ import type { Fade, Journey, Scene, Values } from './types.js';
 /** Eases 0 to 1 with zero slope at both ends. */
 export const smoothstep = (x: number): number => x * x * (3 - 2 * x);
 
-const isNum = (x: unknown): x is number => typeof x === 'number';
+export const isNum = (x: unknown): x is number => typeof x === 'number';
+
+/** The path of a sound's strength. */
+export const strengthOf = (name: string): string => `Sounds/${name}/strength`;
+/** Whether a scene or keyframe may set `path`: under `Sounds/`, only a sound's strength. */
+export const canSet = (path: string): boolean =>
+  !path.startsWith('Sounds/') || /^Sounds\/[^/]+\/strength$/.test(path);
 
 interface Segment {
   /** Keyframe time. */
@@ -34,7 +40,7 @@ export const fail = (message: string): never => {
 
 /**
  * Compiles a journey's keyframes against `paths` (every control, by path) and `rest`, the value
- * each path has before the journey reaches it. `allowed` says which paths a keyframe may name.
+ * each path has before the journey reaches it.
  */
 export function compile(
   name: string,
@@ -42,7 +48,6 @@ export function compile(
   scenes: Record<string, Scene>,
   paths: ReadonlyMap<string, Entry>,
   rest: (path: string) => unknown,
-  allowed: (path: string) => boolean,
 ): Compiled {
   const { seconds } = def;
   if (!isNum(seconds) || !(seconds > 0)) fail(`journey ${name} needs a positive number of seconds`);
@@ -62,7 +67,7 @@ export function compile(
       for (const [path, value] of Object.entries({ ...named, ...kf.values })) {
         const entry = paths.get(path);
         if (!entry) fail(`journey ${name} names ${path}, which no control has`);
-        if (!allowed(path))
+        if (!canSet(path))
           fail(`journey ${name} names ${path}; under Sounds/ only a strength can be set`);
         if (value !== null && !accepts(entry as Entry, value))
           fail(`journey ${name} gives ${path} a value its control rejects`);

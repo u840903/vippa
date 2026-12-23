@@ -1,10 +1,27 @@
 import { describe, expect, test } from 'vitest';
 import { isLoopRunning } from '../src/core/listen.ts';
 import { icon } from '../src/icon.ts';
-import { folder, number } from '../src/index.ts';
-import { makePanel, q } from './helpers.ts';
+import { actions, folder, number, onFinishChange, search, values } from '../src/index.ts';
+import { makePanel, q, setAndFire } from './helpers.ts';
 
 describe('folder', () => {
+  test('key names it in paths; its title is what people see and search', () => {
+    const p = makePanel();
+    const f = folder(p, 'Flow field', { key: 'Field' });
+    const n = number(folder(f, 'Inner'), { v: 1 }, 'v', { min: 0, max: 5 });
+    const paths: string[] = [];
+    onFinishChange(p, (_value, path) => paths.push(path));
+    setAndFire(q<HTMLInputElement>(n.element, 'input[type=range]'), '2', 'change');
+    expect(paths).toEqual(['Field/Inner/v']);
+    expect(values(p)).toEqual({ 'Field/Inner/v': 2 });
+    actions(p);
+    expect(p.root.querySelector('[aria-label="Reset Flow field"]')).not.toBeNull();
+    const bar = search(p).element;
+    setAndFire(q<HTMLInputElement>(bar, 'input'), 'flow', 'input');
+    expect(n.element.hidden).toBe(false);
+    expect(q(f.element, 'summary > span').textContent).toBe('Flow field');
+  });
+
   test('folders nest', () => {
     const p = makePanel();
     const outer = folder(p, 'Outer');

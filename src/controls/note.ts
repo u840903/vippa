@@ -1,7 +1,7 @@
 import { mount } from '../core/control.js';
+import { internals } from '../core/registry.js';
 import { adopt } from '../core/styles.js';
 import type { Container } from '../core/types.js';
-import { internals } from '../core/types.js';
 
 const CSS = `/*rg:note*/.rg-note{padding:4px 12px 8px;color:var(--mu);line-height:1.4;overflow-wrap:anywhere;white-space:pre-line}`;
 
