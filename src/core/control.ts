@@ -22,6 +22,10 @@ export interface Renderer<V> {
   accepts?(value: unknown): unknown;
   /** A number control's min and max, when it has both. */
   range?: readonly [number, number];
+  /** With a range: the value at a share (0 to 1) of it, on the control's steps. */
+  at?(share: number): number;
+  /** With a range: a value as the control's box writes it. */
+  text?(value: number): string;
 }
 
 export type Render<V> = (widget: HTMLElement, ctx: RenderContext<V>) => Renderer<V>;
@@ -218,18 +222,22 @@ export function createControl<V>(
     const start = initial && typeof initial === 'object' ? { ...initial } : initial;
     const entry: Entry = {
       name,
+      label: label ?? name,
       obj,
       start,
       home: start,
       range: renderer.range,
+      at: renderer.at,
+      text: renderer.text,
       read,
+      showing: () => (driven ? driven.value : read()),
       snap: snap as (value: unknown) => unknown,
       accepts: renderer.accepts,
       set: handle.set as (value: unknown) => void,
-      commit(value) {
+      commit(value, final = true) {
         renderer.update(value as V);
         lastFinal = undefined; // so it fires even when the value is the same
-        commit(value as V, true);
+        commit(value as V, final);
       },
       drive(value, edit) {
         if (disposed) return;

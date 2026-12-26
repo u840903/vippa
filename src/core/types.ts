@@ -91,6 +91,7 @@ export interface ContainerInternals {
 /** What the state functions (`persist`, `changes`, `reset`) see of a value control. */
 export interface Entry {
   readonly name: string;
+  readonly label: string;
   /** The object the control is bound to. */
   readonly obj: object;
   /** The value the control was created with; objects are copied. */
@@ -99,14 +100,23 @@ export interface Entry {
   home: unknown;
   /** A number control's min and max, when it has both. */
   readonly range?: readonly [number, number];
+  /** With a range: the value at a share (0 to 1) of it, on the control's steps. */
+  readonly at?: (share: number) => number;
+  /** With a range: a value as the control's box writes it. */
+  readonly text?: (value: number) => string;
   read(): unknown;
+  /** The value the control shows: the driven one while it is driven, else the bound one. */
+  showing(): unknown;
   snap(value: unknown): unknown;
   /** Truthy, without throwing, when a stored value can be shown. */
   accepts?(value: unknown): unknown;
   /** Writes and shows `value` without callbacks. */
   set(value: unknown): void;
-  /** Writes and shows `value` as a committed user edit; fires even when the value is the same. */
-  commit(value: unknown): void;
+  /**
+   * Writes and shows `value` as a user edit; fires even when the value is the same. `final` (the
+   * default) ends the edit, as letting go of a slider does.
+   */
+  commit(value: unknown, final?: boolean): void;
   /**
    * Shows `value` in place of the bound value, without writing it: the control is driven. With
    * `edit`, the control stays editable and an edit goes to `edit` instead of the bound value;
