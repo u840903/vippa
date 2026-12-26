@@ -1,6 +1,6 @@
 {
   "name": "vippa",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Tree-shakable panel for tweaking values live in the browser, isolated in Shadow DOM",
   "keywords": [
     "gui",
