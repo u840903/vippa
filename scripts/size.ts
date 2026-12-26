@@ -16,6 +16,7 @@ const MARKERS = [
   'fps',
   'search',
   'note',
+  'pad',
   'scenes',
   'journeys',
 ];

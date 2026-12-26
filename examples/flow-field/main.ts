@@ -7,6 +7,7 @@ import {
   AudioLines,
   Captions,
   Gauge,
+  Move,
   Palette,
   Route,
   Settings,
@@ -26,6 +27,7 @@ import {
   folder,
   fps,
   number,
+  pad,
   panel,
   persist,
   preset,
@@ -117,6 +119,7 @@ const state = {
   showCaption: true,
   title: 'Inspiration',
   credit: "Tyler Hobbs's Flow Fields",
+  pad: { x: 'Field/twist', y: 'Field/detail', mouse: false },
   // Field
   detail: 4,
   twist: 6,
@@ -180,6 +183,8 @@ const drawn = { particles: 0, time: 0 };
 readout(general, drawn, 'particles', { label: 'drawing' }).listen();
 readout(general, drawn, 'time', { format: (s) => `${s.toFixed(1)} s` }).listen();
 
+// A square that moves two of the sliders at once, or lets the mouse do it.
+pad(p, state.pad, { icon: icon(Move), open: false });
 const field = folder(p, 'Field', { open: false, icon: icon(Wind) });
 select(field, state, 'shape', { options: SHAPE_NAMES });
 number(field, state, 'seed').onFinishChange(() => spawn()); // no range: drag sideways or type

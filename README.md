@@ -156,6 +156,25 @@ function frame(dt: number) {
 
 It returns `{ element, paused, pause(flag?), dispose() }`.
 
+### Pad
+
+`pad(parent, obj, { title?, open?, icon?, key?, options? })` adds a section at the top of the panel, under the toolbar, with a square that moves two numbers at once, one across and one up and down, with the origin in the middle. Two menus pick which:
+
+```ts
+const settings = { speed: 1, twist: 3, pad: { x: 'Field/speed', y: 'Field/twist', mouse: false } };
+
+const field = folder(p, 'Field');
+number(field, settings, 'speed', { min: 0, max: 5 });
+number(field, settings, 'twist', { min: -8, max: 8 });
+pad(p, settings.pad);
+```
+
+- **The axes.** Each runs from its control's `min` to its `max`, so the origin is the middle of the range, and values land on the control's steps. The menus offer every `number` in `parent` with both a `min` and a `max`, also those added later, or only the paths in `options`. `obj.x` and `obj.y` hold the paths, relative to `parent`; `''` is none.
+- **Moving it.** Drag in the square, with Shift to keep to one axis, or focus it and use the arrow keys (Shift ×10). Moving it counts as an edit of the two controls, so their callbacks fire and `persist` saves them, and the square follows when they change some other way.
+- **Follow mouse.** With `obj.mouse` on (the button after the menus), the pointer's place in the window sets the two values, with the origin in the middle of the window. It holds still while the pointer is over a panel, so you can switch it off with the values you found, and a click anywhere on the page locks them too. Until then they are drawn but not saved.
+
+It returns the section, a folder.
+
 ### Search
 
 `search(panel)` adds a search field under the panel title, for panels with many controls. It filters rows by label, property name and the titles of the folders around them; every word must match, so "physics drag" finds `drag` in the Physics folder. Folders with matches open while you search and go back to how they were when you clear it. Escape clears the field.
@@ -255,7 +274,7 @@ The panel is dark by default; set `--vippa-scheme: light`, or `light dark` to fo
 
 ## Examples
 
-[`examples/flow-field`](https://github.com/u840903/vippa/tree/main/examples/flow-field) is a full-screen WebGPU flow field with up to 250,000 particles, stepped by a compute shader and timed pass by pass in the Performance section, driven by a panel that uses every control bound to a value, `toolbar`, `search`, `actions`, `fps`, `persist` and button shortcuts, with scenes, sounds and journeys from `live()`. Run `pnpm examples` and open the printed address in a browser with WebGPU; elsewhere the panel works without the picture.
+[`examples/flow-field`](https://github.com/u840903/vippa/tree/main/examples/flow-field) is a full-screen WebGPU flow field with up to 250,000 particles, stepped by a compute shader and timed pass by pass in the Performance section, driven by a panel that uses every control bound to a value, `pad`, `toolbar`, `search`, `actions`, `fps`, `persist` and button shortcuts, with scenes, sounds and journeys from `live()`. Run `pnpm examples` and open the printed address in a browser with WebGPU; elsewhere the panel works without the picture.
 
 ## Development
 

@@ -235,7 +235,11 @@ export function number<T extends object, K extends KeysOf<T, number>>(
         },
         isEditing: () => dragging || ctx.root.activeElement === box,
         accepts: (value) => Number.isFinite(value) && clamp(value as number) === value,
-        range: hasRange ? ([min, max] as const) : undefined,
+        ...(hasRange && {
+          range: [min, max] as const,
+          at: (share: number) => clamp(snap(min + share * (max - min), step)),
+          text: fmt,
+        }),
       };
     },
   );

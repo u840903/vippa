@@ -9,6 +9,7 @@ export { type WebgpuTimer, webgpuTimer } from './controls/fps/webgpu-timer.js';
 export { type FpsMonitor, fps } from './controls/fps.js';
 export { type Note, note } from './controls/note.js';
 export { type NumberOptions, number } from './controls/number.js';
+export { type PadOptions, type PadValues, pad } from './controls/pad.js';
 export { type PresetFn, type PresetOption, type PresetValues, preset } from './controls/preset.js';
 export { type Readout, readout } from './controls/readout.js';
 export { type Search, search } from './controls/search.js';
