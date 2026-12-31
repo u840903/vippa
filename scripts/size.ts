@@ -119,7 +119,7 @@ console.log(`live() over panel-number: ${liveCost} B gzip (guideline 8704)`);
 console.log(`sound() over live(): ${over('live-audio', 'live')} B gzip (guideline 3072)`);
 console.log(`loadAudio core: ${over('audio', 'empty')} B gzip (guideline 2048)`);
 if (extrasCost > 4096) failures.push(`fps and state add ${extrasCost} B gzip, budget 4096`);
-const BASIC_BUDGET = 7168;
+const BASIC_BUDGET = 7424;
 if (get('basic').gzip > BASIC_BUDGET)
   failures.push(`basic is ${get('basic').gzip} B gzip, budget ${BASIC_BUDGET}`);
 const colorCost = over('color-all', 'panel-only');

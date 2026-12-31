@@ -3,7 +3,7 @@ import { page } from 'vitest/browser';
 import { fps, number } from '../src/index.ts';
 import { frames, makePanel, q } from './helpers.ts';
 
-// A phone-sized window, where a floating panel is a sheet along the bottom.
+// A phone-sized window, where a floating panel is a drawer along the right edge.
 const W = 390;
 const H = 700;
 const press = (target: EventTarget): boolean =>
@@ -16,7 +16,7 @@ test('on a wide screen there is no veil', () => {
   expect(document.elementFromPoint(100, 400)).not.toBe(p.host);
 });
 
-describe('sheet', () => {
+describe('drawer', () => {
   // Set once: WebKit's test frame can miss a resize back to narrow between tests.
   beforeAll(async () => {
     await page.viewport(W, H);
@@ -30,16 +30,16 @@ describe('sheet', () => {
     return p;
   };
 
-  test('on a narrow screen the panel spans the bottom, half the window tall', async () => {
+  test('on a narrow screen the panel is as tall as the window, at its right edge', async () => {
     const p = tall();
     await frames(1);
     const r = p.host.getBoundingClientRect();
-    expect([r.left, r.width, r.bottom]).toEqual([0, W, H]);
-    expect(r.height).toBeCloseTo(H / 2, 0);
+    expect([r.top, r.right, r.height]).toEqual([0, W, H]);
+    expect(r.width).toBeCloseTo(W * 0.85, 0);
     expect(getComputedStyle(p.host).overscrollBehaviorY).toBe('none');
   });
 
-  test('a press above the open sheet closes it and never reaches the page', async () => {
+  test('a press beside the open drawer closes it and never reaches the page', async () => {
     const p = tall();
     await frames(1);
     const details = q<HTMLDetailsElement>(p.root, '.rg-panel');
@@ -47,9 +47,9 @@ describe('sheet', () => {
     const log = (e: Event): number => seen.push(e.type);
     for (const t of ['pointerdown', 'click']) window.addEventListener(t, log);
     try {
-      // The veil covers the window above the sheet.
-      expect(document.elementFromPoint(W / 2, 40)).toBe(p.host);
-      const veil = p.root.elementFromPoint(W / 2, 40) as HTMLElement;
+      // The veil covers the window beside the drawer.
+      expect(document.elementFromPoint(20, 40)).toBe(p.host);
+      const veil = p.root.elementFromPoint(20, 40) as HTMLElement;
       expect(veil.className).toBe('rg-veil');
       press(q(p.root, 'input'));
       expect(details.open).toBe(true);
@@ -57,9 +57,9 @@ describe('sheet', () => {
       veil.click();
       expect(details.open).toBe(false);
       expect(seen).toEqual(['pointerdown']);
-      // Closed, the page above it is reachable again.
+      // Closed, the page beside it is reachable again.
       await frames(1);
-      expect(document.elementFromPoint(W / 2, 40)).not.toBe(p.host);
+      expect(document.elementFromPoint(20, 40)).not.toBe(p.host);
     } finally {
       for (const t of ['pointerdown', 'click']) window.removeEventListener(t, log);
     }
@@ -74,7 +74,46 @@ describe('sheet', () => {
     expect(details.open).toBe(true);
   });
 
-  test('a panel in a container is not a sheet', () => {
+  test('a short panel fills the height too, and closed it is only its title bar', async () => {
+    const p = makePanel();
+    number(p, { v: 1 }, 'v');
+    await frames(1);
+    expect(p.host.getBoundingClientRect().height).toBeCloseTo(H, 0);
+    q<HTMLDetailsElement>(p.root, '.rg-panel').open = false;
+    await frames(1);
+    expect(p.host.getBoundingClientRect().height).toBeLessThan(60);
+  });
+
+  test("while a slider is dragged along its track, the panel is gone and the finger is the slider's", () => {
+    const p = makePanel();
+    const o = { a: 0, b: 0 };
+    const a = number(p, o, 'a', { min: 0, max: 100, step: 1 });
+    number(p, o, 'b', { min: 0, max: 100, step: 1 });
+    const track = q(a.element, '.rg-track');
+    const width = track.getBoundingClientRect().width;
+    const ended: number[] = [];
+    a.onFinishChange((v) => ended.push(v));
+    const at = (type: string, x: number): boolean =>
+      track.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, bubbles: true }));
+    at('pointerdown', 50);
+    at('pointermove', 52);
+    expect(o.a).toBe(0);
+    at('pointermove', 50 + width / 2);
+    expect(o.a).toBe(50);
+    const box = q(p.root, '.rg-panel');
+    expect(getComputedStyle(box).opacity).toBe('0');
+    const move = new Event('touchmove', { bubbles: true, cancelable: true });
+    track.dispatchEvent(move);
+    expect(move.defaultPrevented).toBe(true);
+    at('pointerup', 50 + width / 2);
+    expect(getComputedStyle(box).opacity).toBe('1');
+    const scroll = new Event('touchmove', { bubbles: true, cancelable: true });
+    track.dispatchEvent(scroll);
+    expect(scroll.defaultPrevented).toBe(false);
+    expect(ended).toEqual([50]);
+  });
+
+  test('a panel in a container is not a drawer', () => {
     const box = document.createElement('div');
     document.body.append(box);
     const p = makePanel({ container: box });
