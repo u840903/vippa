@@ -5,11 +5,11 @@ import { adopt, BASE_CSS } from './styles.js';
 import type { Panel, PanelOptions } from './types.js';
 
 /**
- * On a narrow screen an open sheet lies over a veil that fills the window above it. A press on
- * the veil closes the sheet, and none of the press reaches the page, so the piece underneath
+ * On a narrow screen an open drawer lies over a veil that fills the window beside it. A press on
+ * the veil closes the drawer, and none of the press reaches the page, so the piece underneath
  * never sees the tap that closed the panel.
  */
-function sheet(root: ShadowRoot, details: HTMLDetailsElement, signal: AbortSignal): void {
+function drawer(root: ShadowRoot, details: HTMLDetailsElement, signal: AbortSignal): void {
   const veil = document.createElement('div');
   veil.className = 'rg-veil';
   for (const type of [
@@ -52,12 +52,12 @@ export function panel(options: PanelOptions = {}): Panel {
     hiddenRoots.add(root);
   }
 
-  // Without a container the panel floats top-right, or on a narrow screen docks to the bottom
-  // as a sheet (styles in BASE_CSS, on :host(.rg-host)).
+  // Without a container the panel floats top-right, or on a narrow screen fills its right edge
+  // as a drawer (styles in BASE_CSS, on :host(.rg-host)).
   if (!options.container) {
     host.className = 'rg-host';
     details.classList.add('rg-fixed');
-    sheet(root, details, signal);
+    drawer(root, details, signal);
   }
   if (options.width !== undefined) host.style.setProperty('--vippa-width', `${options.width}px`);
   const lw = options.labelWidth;

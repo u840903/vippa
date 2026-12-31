@@ -9,7 +9,7 @@ const CSS = `/*rg:actions*/.rg-undo{flex:none;height:20px;padding:0 6px;border:0
 @media (hover:hover){.rg-undo:hover:not(:disabled){color:var(--fg);background:var(--f)}}
 .rg-undo:disabled{opacity:.35;cursor:default}
 .rg-undo.rg-done{color:var(--a)}
-.rg-panel:not([open])>summary>.rg-undo{display:none}`;
+details:not([open])>summary>.rg-undo{display:none}`;
 
 const COPY = 'Copy';
 const RESET = 'Reset';

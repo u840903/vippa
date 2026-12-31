@@ -23,8 +23,8 @@ export function adopt(root: ShadowRoot, id: string, cssText: string): void {
 // padding, outside the panel. The scroll area starts and ends 16px from the window edges. A mask
 // rounds its corners like the panel's (two crossed rectangles plus a circle in each corner, all in
 // the content box) and keeps the scrollbar strip, so rows scrolling past the pinned header or the
-// bottom edge never show in the corners. On a narrow screen it is a sheet along the bottom
-// instead, half the window tall, with a veil over the rest of the window while it is open.
+// bottom edge never show in the corners. On a narrow screen it is a drawer along the
+// right edge instead, as tall as the window, with a veil over the rest while it is open.
 // On a touch screen the whole panel is zoomed, so text is 16px (Safari zooms the page into
 // smaller inputs) and targets grow.
 export const BASE_CSS: string = `:host{all:initial;display:block;--r:var(--vippa-radius,12px)}
@@ -58,10 +58,11 @@ input[type=range]{border-radius:5px}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:10px;height:10px;margin-top:-4px;border:2px solid var(--fg);border-radius:50%;box-sizing:border-box;background:var(--rg-thumb,var(--a))}
 input[type=range]::-moz-range-thumb{width:10px;height:10px;border:2px solid var(--fg);border-radius:50%;box-sizing:border-box;background:var(--rg-thumb,var(--a))}
 canvas{border-radius:5px}
-@media (max-width:600px){:host(.rg-host){inset:auto 0 0;max-height:50dvh;padding:0;mask:none}
-.rg-fixed{width:auto;border-radius:var(--r) var(--r) 0 0;padding-bottom:env(safe-area-inset-bottom)}
+@media (max-width:600px){:host(.rg-host){top:0;right:0;width:85vw;max-height:100dvh;padding:0;mask:none}
+.rg-fixed{position:relative;width:auto;border-radius:0}
+.rg-fixed[open]{min-height:calc(100dvh/var(--z,1));padding-bottom:env(safe-area-inset-bottom);background:var(--hd)}
 .rg-veil:has(+[open]){display:block;position:fixed;inset:0}}
-@media (pointer:coarse){.rg-panel{zoom:1.4}
+@media (pointer:coarse){.rg-panel{--z:1.4;zoom:1.4}
 .rg-panel input[type=range]{height:22px}
 .rg-panel input[type=range]::-webkit-slider-thumb{width:16px;height:16px;margin-top:-7px}
 .rg-panel input[type=range]::-moz-range-thumb{width:16px;height:16px}}
